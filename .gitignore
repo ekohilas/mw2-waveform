@@ -12,3 +12,6 @@ __pycache__/
 *.pyc
 .DS_Store
 .claude/worktrees/
+# Packed traces for the web player (derived from out/traces/, regenerate)
+web/data/
+node_modules/
