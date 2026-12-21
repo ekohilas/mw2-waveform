@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MW2 waveform: WebGPU trace renderer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #000; color: #9c9; font: 14px/1.4 system-ui, sans-serif; }
+  main { max-width: 1920px; margin: 0 auto; padding: 12px; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 10px 0; }
+  .bar input[type=range] { flex: 1 1 320px; }
+  button, select { font: inherit; background: #111; color: #cfc; border: 1px solid #353; border-radius: 4px; padding: 4px 10px; }
+  #status { color: #8a8; font-variant-numeric: tabular-nums; }
+  #error { color: #f88; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="view" width="1920" height="1080"></canvas>
+  <div class="bar">
+    <button id="play" disabled>Play</button>
+    <input id="scrub" type="range" min="0" max="539" value="0" disabled aria-label="Frame">
+    <label>Resolution
+      <select id="scale">
+        <option value="1">960×540</option>
+        <option value="2" selected>1920×1080</option>
+        <option value="4">3840×2160</option>
+      </select>
+    </label>
+    <span id="status">Loading…</span>
+  </div>
+  <div id="error"></div>
+</main>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
