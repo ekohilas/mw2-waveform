@@ -63,6 +63,11 @@ tools/extract_ref.sh            # -> ref/frames/0000..0539.png (960x540)
 ```
 See `docs/inverse.md` for long runs (restarting the fitter every few frames).
 
+Live in the browser (WebGL2, see `docs/web-webgl2.md`):
+```
+python3 tools/web/pack_traces.py && python3 -m http.server 8000   # open http://localhost:8000/web/webgl2/
+```
+
 ## Scoring
 ```
 .venv/bin/python tools/score.py out/traces.mp4
@@ -88,6 +93,7 @@ Calibration baselines:
 | `docs/renderer.md` | the parametric style-only renderer (`src/render.py`) and its scene format |
 | `docs/audio.md` | why the waveform is **not** driven by the trailer's audio; the envelope prior it does give |
 | `docs/inverse.md` | per-frame inverse rendering: model, loss, fitting, results, limits |
+| `docs/web-webgl2.md` | live WebGL2 trace player in the browser: pack format, passes, fidelity vs `src/traces.py`, performance |
 
 ## Layout
 | path | role |
@@ -99,6 +105,7 @@ Calibration baselines:
 | `tools/trace/` | inverse-rendering fitter, torch metrics (validated against the scorer), pipeline check |
 | `tools/analysis/`, `tools/audio/` | measurement scripts behind `docs/analysis.md` and `docs/audio.md` |
 | `tools/score.py`, `tools/extract_ref.sh` | scorer and reference extraction |
+| `web/webgl2/`, `tools/web/` | WebGL2 trace player; trace packer, headless check and comparison scripts |
 
 ## Known issues
 - Frame 251 (and possibly others) has a small magenta speck on the tallest
