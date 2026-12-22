@@ -4,9 +4,10 @@
 // The CPU only does O(vertices) work per content frame: PCHIP tangents and
 // the number of samples n of each segment (ceil(1.3 * chord / 0.5 render px)).
 // The vertex shader evaluates the samples themselves (one point per sample,
-// found from gl_VertexID by binary search over the segment start offsets).
+// found from gl_VertexID through a coarse index plus a short binary search).
 
 export const TEX_W = 4096;   // width of the 2-D textures that hold 1-D tables
+export const IDX_STEP = 64;  // samples per entry of the coarse sample -> segment index
 
 export function pchipSlopes(x, y, lens) {
   const n = x.length;
@@ -65,5 +66,13 @@ export function buildSegments(fr, scale, step = 0.5) {
   }
   seg[q * 2] = total;
   seg[q * 2 + 1] = 0;
-  return { vert, vertU, vRows, seg, sRows, nseg, samples: total };
+  // idx[e] = segment that holds sample e * IDX_STEP; entries past the end hold the last segment
+  const ni = Math.floor(total / IDX_STEP) + 2;
+  const iRows = Math.ceil(ni / TEX_W);
+  const idx = new Int32Array(iRows * TEX_W);
+  for (let e = 0, g = 0; e < ni; e++) {
+    while (g < nseg - 1 && seg[(g + 1) * 2] <= e * IDX_STEP) g++;
+    idx[e] = g;
+  }
+  return { vert, vertU, vRows, seg, sRows, idx, iRows, nseg, samples: total };
 }

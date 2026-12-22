@@ -47,10 +47,10 @@ const canvas = $('c'), msg = $('msg');
 const renderer = new TraceRenderer(canvas);
 const scale = +(q.get('scale') || 2);
 $('res').value = String(scale);
-if (q.get('fp16') === '1') renderer.forceHalf = true;
+if (q.get('fp32') === '1') renderer.fullFloat = true;
 renderer.setScale(scale);
-if (q.get('D')) renderer.forceD = +q.get('D');
-if (q.get('fast') === '1') renderer.exact = false;
+if (q.get('soft')) renderer.softMin = +q.get('soft');
+if (q.get('eps')) renderer.tailEps = +q.get('eps');
 
 let pack = null, frame = +(q.get('frame') || 0), playing = false, shownC = -1;
 let t0 = 0, f0 = 0;
@@ -74,7 +74,7 @@ function show(i, force = false) {
   if (c === shownC && !force) return null;       // content frames are held 2 output frames
   const st = renderer.render(getFrame(c));
   shownC = c;
-  $('stats').textContent = `c${c}  ${st.samples} samples  cpu ${(st.cpuSample + st.cpuTaps).toFixed(1)} ms  ${renderer.W}×${renderer.H}${renderer.floatBlend && !renderer.forceHalf ? '' : '  (fp16 splat)'}`;
+  $('stats').textContent = `c${c}  ${st.samples} samples  cpu ${(st.cpuSample + st.cpuTaps).toFixed(1)} ms${st.gpuMs == null ? '' : `  gpu ${st.gpuMs.toFixed(1)} ms`}  ${renderer.W}×${renderer.H}`;
   return st;
 }
 
