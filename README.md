@@ -65,7 +65,7 @@ See `docs/inverse.md` for long runs (restarting the fitter every few frames).
 
 Live in the browser (WebGL2, see `docs/web-webgl2.md`):
 ```
-python3 tools/web/pack_traces.py && python3 -m http.server 8000   # open http://localhost:8000/web/webgl2/
+python3 -m http.server 8000   # open http://localhost:8000/web/webgl2/
 ```
 
 ## Scoring

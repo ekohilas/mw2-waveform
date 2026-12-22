@@ -9,14 +9,15 @@ level when it reads the lossless pack.
 ## Run
 
 ```
-python3 tools/web/pack_traces.py              # out/traces/ -> web/data/traces.bin (34 MB, numpy only)
-python3 tools/web/pack_traces.py --float32    # optional lossless pack -> web/data/traces_f32.bin (77 MB)
 python3 -m http.server 8000                   # from the repo root
 # open http://localhost:8000/web/webgl2/
+python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (34 MB, numpy only)
+python3 tools/web/pack_traces.py --float32    # optional lossless pack -> web/data/traces_f32.bin (77 MB)
 ```
 
-`web/data/` is gitignored. The packs are derived from the local source, like
-`out/traces/`, so regenerate them rather than committing them.
+`web/data/traces.bin` is committed, so there is no build step. Re-pack and
+commit it only when `out/traces/` changes: each version adds about 34 MB to
+the history. The rest of `web/data/` is gitignored.
 
 Controls: play/pause (or Space), the scrub bar, the ← → keys to step one
 frame, a loop checkbox, and a resolution selector (960×540, 1920×1080,

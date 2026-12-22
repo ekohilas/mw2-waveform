@@ -3,9 +3,10 @@
     python tools/web/pack_traces.py                  # -> web/data/traces.bin (quantised)
     python tools/web/pack_traces.py --float32        # -> web/data/traces_f32.bin (lossless)
 
-Needs only numpy. The output is derived from the local source (like
-out/traces/), so web/data/ is gitignored: regenerate it instead of
-committing it.
+Needs only numpy. web/data/traces.bin is committed so the player works
+straight from a checkout; re-run and commit it only when out/traces/
+changes (each new version adds ~34 MB to the history). The float32 pack
+stays gitignored.
 
 Layout (little endian):
     "MW2T" | u32 version | u32 json_len | json (utf-8, space-padded to 4 bytes)
