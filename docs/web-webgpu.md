@@ -1,16 +1,23 @@
 # WebGPU port of the trace renderer
 
 `web/webgpu/` renders the fitted traces (`out/traces/`) live in the browser
-with WebGPU compute shaders. It reproduces `src/traces.py` (`Canvas`,
-`exposure`, `tonemap` and `render_trace`'s uint8 rounding) step for step,
-so its frames match the Python renderer to rounding error at any scale.
+with WebGPU compute shaders. It has two renderers:
+
+- **Fast (default).** The WebGL2 player's algorithm on compute shaders:
+  spatial blurs on the tiles strands reach. Within 1 level of Python at
+  960×540 and 1080p, 2 at 4K, on full-precision data.
+- **Exact (`?exact=1`, or the checkbox).** Reproduces `src/traces.py`
+  (`Canvas`, `exposure`, `tonemap` and `render_trace`'s uint8 rounding) step
+  for step with FFTs, to rounding error at any scale. Slower.
 
 ## Run
 ```
-.venv/bin/python -m tools.web.pack_traces_webgpu      # out/traces/*.npz -> web/data/webgpu/{traces.bin,manifest.json} (76 MB)
-python3 -m http.server 8000                    # from the repo root
+python3 -m http.server 8000                         # from the repo root
 # open http://localhost:8000/web/webgpu/
+.venv/bin/python -m tools.web.pack_traces_webgpu    # only for exact mode -> web/data/webgpu/{traces.bin,manifest.json} (76 MB)
 ```
+The fast renderer loads the WebGL2 player's committed 34 MB pack
+(`web/data/traces.bin`); `?data=full` makes it load the exact one's.
 `web/data/webgpu/` is derived from the local source, like `out/traces/`, so it is
 gitignored because of its size; the GitHub Pages build generates it. WebGPU needs a secure context:
 `localhost` or https.
@@ -18,11 +25,12 @@ gitignored because of its size; the GitHub Pages build generates it. WebGPU need
 The page has play/pause, a frame scrubber and a resolution menu (960×540,
 1920×1080, 3840×2160). The strands are vectors, so every resolution is drawn
 natively, not upscaled. Query parameters: `?frame=N` sets the start frame,
-`?data=URL/` loads packed data from somewhere else, and `?nopresent=1` runs
-compute and readback without drawing to the canvas (see "Headless" below).
+`?data=full|quantised` picks the pack, `?blur=shared|direct` sets how the
+fast blurs read their source (see below), and `?nopresent=1` runs compute
+and readback without drawing to the canvas (see "Headless" below).
 Without WebGPU, the page says so and stops.
 
-## Data (`tools/web/pack_traces_webgpu.py`)
+## Full-precision data (`tools/web/pack_traces_webgpu.py`)
 `traces.bin`, little-endian and 4-byte aligned. Per content frame:
 `lens int32[strands]`, `verts float32[verts×4]` (interleaved x, y, b, u in
 trace px, full precision) and `haze float32[68×120]`. `manifest.json`
@@ -32,7 +40,26 @@ per-frame look in the fit's info JSON, otherwise from `look.json` /
 float64 scalars (`1/n`, the Gaussian exponent and amplitude coefficients,
 the bicubic scale) are rounded to f32 in JS the same way torch rounds them.
 
-## Pipeline (`web/webgpu/renderer.js`, `shaders.js`)
+## Fast pipeline (`_encodeFast`)
+Splatting is shared with the exact renderer. After it, the passes are those of
+`docs/web-webgl2.md`: wide glow on a D×D-binned grid, soft strands blurred by
+`hypot(soft_sigma[0], σ_k)` and binned when wide, sharp strands blurred by σ_k,
+haze upsampled one axis at a time, then compose. The kernels (`kernels.js`) and
+tile masks (`tiles.js`) are imported from `web/webgl2/`. What differs:
+
+* **Blur units.** A pass is split into units of 64 pixels along the blur axis
+  by 16 lines, one workgroup per line, and only units that strands reach are
+  dispatched. Buffers are cleared first, so the rest is 0.
+* **Shared reads.** A workgroup loads its line once into workgroup memory, so
+  a pixel costs `(64 + 2R) / 64` buffer reads instead of `2R + 1`. Software
+  adapters pay more for the barrier than that saves (3.1 s against 1.8 s for
+  frame 421 at 1080p on SwiftShader), so they read directly instead. Both
+  give the same result. Which is faster on a real GPU is **not measured**.
+* **Packed half floats.** Blurred values hold one channel per distinct σ_k,
+  two in every fitted look, in one u32.
+* **GPU memory.** About 75 MB at 1080p and 300 MB at 4K.
+
+## Exact pipeline (`_encodeExact`, `shaders.js`)
 For a content frame at scale `s`, with canvas `H×W = 540s×960s`,
 `pad = ceil(3.2·7.6·s)`, and `Hp×Wp` = `_good_size` of the padded size
 (1200×2025 at 1080p, 2400×4050 at 4K):
@@ -62,12 +89,12 @@ Notes:
 * **Twiddles from a table.** WGSL `sin`/`cos` are only specified to 2^-11
   absolute error, so the twiddles are computed in float64 in JS and read
   from a table.
-* **GPU memory.** About 115 MB at 1080p and 460 MB at 4K, mostly four
+* **GPU memory (exact).** About 115 MB at 1080p and 460 MB at 4K, mostly four
   complex `Hp×Wp` buffers. The largest single binding (the 4K
   accumulators, 117 MB) fits WebGPU's default 128 MB
   `maxStorageBufferBindingSize`.
 
-## Exactness
+## Fidelity
 `tools/web/check_webgpu.js` serves the repo, renders frames in headless
 Chromium and writes raw RGBA to `out/webgpu/`. `tools/web/compare.py`
 compares them with `python -m src.traces --still N` (torch 2.16.0 on CPU, the
@@ -77,10 +104,26 @@ area-downscaled to 960×540. The `ref/` trailer frames aren't used.
 
 ```
 .venv/bin/python -m src.traces --cpu --still 251          # (repeat per frame; --scale 1/4 for other sizes)
-node tools/web/check_webgpu.js --scale 2 21 101 251 345 421
+node tools/web/check_webgpu.js --scale 2 --exact 21 101 251 345 421
 .venv/bin/python -m tools.web.compare --scale 2 21 101 251 345 421
 ```
 
+### Fast renderer
+Frames 21, 101, 251, 345 and 421:
+
+| pack | scale | max abs diff | mean abs diff | pixels off by >1 (5 frames) | min fine SSIM |
+|---|---|---|---|---|---|
+| full | 960×540 | 1 | 0.0020 | 0 | 0.9998 |
+| full | 1080p | 1 | 0.0016 | 0 | 0.9999 |
+| full | 4K | 2 | 0.0061 | 1129 | 0.9997 |
+| quantised (default) | 960×540 | 2 | 0.0077 | 38 | 0.9998 |
+| quantised (default) | 1080p | 3 | 0.0089 | 415 | 0.9998 |
+| quantised (default) | 4K | 5 | 0.0125 | 5858 | 0.9997 |
+
+Every third content frame (90 in all) at 960×540 on the full pack: max 1,
+min fine SSIM 0.9998.
+
+### Exact renderer (`--exact`)
 1920×1080 (scale 2):
 
 | frame | max abs diff | mean abs diff | channel values differing | pixels off by >1 | fine SSIM | ssim_blur | color | energy |
@@ -113,19 +156,16 @@ Measured here only on Chromium's **SwiftShader** adapter. SwiftShader is a
 CPU implementation of WebGPU, on 4 cores in this container, so these
 numbers say nothing about real GPUs:
 
-| size | per content frame (render + GPU wait) |
-|---|---|
-| 960×540 | ~1.0 s (mean of 270 frames: 1.03 s) |
-| 1920×1080 | 4.3–6.8 s |
-| 3840×2160 | ~27 s |
+| size | frame | exact | fast | |
+|---|---|---|---|---|
+| 960×540 | 21 / 251 / 421 | 1756 / 1837 / 1921 ms | 623 / 393 / 503 ms | 2.8–4.7× |
+| 1920×1080 | 21 / 421 | 7258 / 7760 ms | 1221 / 1815 ms | 4.3–5.9× |
+| 3840×2160 | 21 / 421 | timed out (~27 s when first measured) | 3249 / 3707 ms | about 7× |
 
-At 960×540, timing each stage separately showed each 2D FFT taking about
-220 ms of the ~0.93 s, with the splat at 40 ms. The four 2D FFTs over a
-2.4M-element (1080p) complex grid dominate. On a discrete GPU the same
-work is a few tens of MFLOP, so real-time 1080p (one new content frame
-every 33 ms) is plausible, but it has **not been measured**. If a real GPU
-turns out too slow, real-to-complex FFTs (half the grid) and fusing the
-FFT passes in workgroup memory are the obvious next steps.
+Best of 3 per frame (`--time`), render plus GPU wait, one run after another.
+The exact renderer spends its time in four 2D FFTs over the whole padded
+canvas. The budget is 33 ms per content frame (29.97 fps). Whether a real GPU
+meets it has **not been measured**; the status line on the page shows it.
 
 ## Browser support
 WebGPU ships in Chrome and Edge (desktop since 113, Android since 121) and in
@@ -148,9 +188,6 @@ pass is the one part of the page not exercised by the automated check.
 ## Known gaps
 * Canvas presentation and real-GPU frame rates are unverified (see above).
 * No fallback renderer: without WebGPU, the page shows a message.
-* The whole 76 MB `traces.bin` downloads before the first frame. Range
-  requests per frame, or a quantised variant, would cut the wait.
-  Quantising gives up exactness.
-* Each content frame re-uploads its vertices and re-runs the FFTs. The
-  60 fps output simply holds each content frame for 2 frames, as the
-  video does.
+* The whole pack downloads before the first frame: 34 MB, or 76 MB for exact.
+* There is no frame interpolation: each content frame is held for 2 output
+  frames, as in the video.
