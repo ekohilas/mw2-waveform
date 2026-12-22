@@ -41,10 +41,12 @@ Full history, one row per scored commit: `SCORES.md`.
 
 ## Rules
 - The source video, extracted frames and audio never get committed
-  (`*.mkv`, `*.wav`, `ref/`, `out/` are gitignored).
-- Per-frame data derived from the local source (traced strands, extracted
-  audio, fitted curves) is produced by committed scripts from the user's
-  local copy into `out/`, rather than committed itself.
+  (`*.mkv`, `*.wav`, `ref/` are gitignored).
+- The fitted traces in `out/traces/` (vector strands, haze grids, per-frame
+  look) are committed and may be distributed, e.g. shipped to a browser
+  player. They are regenerated from a local copy of the source by
+  `tools/trace/fit.py`. Other derived data in `out/` (extracted audio,
+  renders) stays gitignored.
 
 ## Setup
 ```
