@@ -18,10 +18,10 @@ const scale = +opt('--scale', '2');
 const frames = opt('--frames', '').split(',').filter(Boolean).map(Number);
 const timeFrames = opt('--time', '').split(',').filter(Boolean).map(Number);
 const data = opt('--data', 'traces.bin');
-const forceD = opt('--D', '');
-const fast = args.includes('--fast');
+const soft = opt('--soft', '');
+const eps = opt('--eps', '');
 const profile = args.includes('--profile');
-const fp16 = args.includes('--fp16');
+const fp32 = args.includes('--fp32');
 const outDir = path.join(ROOT, 'out', 'web_check');
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.bin': 'application/octet-stream' };
@@ -42,7 +42,7 @@ const server = http.createServer((req, res) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on('console', (m) => { if (m.type() === 'error') console.error('[page]', m.text()); });
   page.on('pageerror', (e) => console.error('[page]', e.message));
-  await page.goto(`http://127.0.0.1:${port}/web/webgl2/index.html?scale=${scale}&data=../data/${data}${forceD ? '&D=' + forceD : ''}${fast ? '&fast=1' : ''}${fp16 ? '&fp16=1' : ''}`);
+  await page.goto(`http://127.0.0.1:${port}/web/webgl2/index.html?scale=${scale}&data=../data/${data}${soft ? '&soft=' + soft : ''}${eps ? '&eps=' + eps : ''}${fp32 ? '&fp32=1' : ''}`);
   const dtype = await page.evaluate(() => window.player.ready);
   const info = await page.evaluate(() => {
     const gl = window.player.renderer.gl;
@@ -55,10 +55,10 @@ const server = http.createServer((req, res) => {
   for (const i of frames) {
     const st = await page.evaluate((i) => window.player.renderOutputFrame(i), i);
     const b64 = await page.evaluate(() => window.player.pixelsBase64());
-    const tag = path.basename(data, '.bin') + (forceD ? `_D${forceD}` : '') + (fast ? '_fast' : '') + (fp16 ? '_fp16' : '');
+    const tag = path.basename(data, '.bin') + (soft ? `_soft${soft}` : '') + (eps ? `_eps${eps}` : '') + (fp32 ? '_fp32' : '');
     const f = path.join(outDir, `web_${tag}_s${scale}_${String(i).padStart(4, '0')}.rgba`);
     fs.writeFileSync(f, Buffer.from(b64, 'base64'));
-    console.log(`frame ${i}: ${st.samples} samples (D=${st.D}) -> ${path.relative(ROOT, f)}`);
+    console.log(`frame ${i}: ${st.samples} samples (D=${st.D}, D1=${st.D1}) -> ${path.relative(ROOT, f)}`);
   }
   if (profile) {
     await page.evaluate(() => { window.player.renderer.profile = true; });
@@ -71,7 +71,7 @@ const server = http.createServer((req, res) => {
   if (timeFrames.length && !profile) {
     const t = await page.evaluate((l) => window.player.timeFrames(l, 3), timeFrames);
     for (const r of t) console.log(`time frame ${r.frame}: ${r.ms.toFixed(1)} ms total (cpu prep + upload ${r.cpu_ms.toFixed(1)} ms, ${r.samples} samples)`);
-    fs.writeFileSync(path.join(outDir, `timing_s${scale}${fast ? '_fast' : ''}.json`), JSON.stringify({ scale, gl: info.renderer, frames: t }, null, 1));
+    fs.writeFileSync(path.join(outDir, `timing_s${scale}${eps ? `_eps${eps}` : ''}.json`), JSON.stringify({ scale, gl: info.renderer, frames: t }, null, 1));
   }
   await browser.close();
   server.close();
