@@ -1,0 +1,79 @@
+name: preview
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+
+concurrency:
+  # Sets one deployment to run at a time.
+  group: preview-${{ github.event.pull_request.number }}
+  # Ensures previews deploy quickly and don't wait on older changes.
+  cancel-in-progress: true
+
+# Default to no permissions for safety and clarity.
+permissions: {}
+
+jobs:
+  check-surge-token:
+    if: vars.ACTIONS_PREVIEW != 'false'
+    runs-on: ubuntu-latest
+    outputs:
+      has_token: ${{ secrets.SURGE_TOKEN != '' }}
+    steps:
+      - run: 'echo "TODO: Remove this job in favor of https://github.com/actions/runner/issues/1138"'
+
+  preview:
+    needs: check-surge-token
+    # Without a token, surge-preview falls back to a shared public token.
+    if: vars.ACTIONS_PREVIEW != 'false' && needs.check-surge-token.outputs.has_token == 'true'
+    runs-on: ubuntu-latest
+    # Prevents a stuck preview from running for 360 minutes on error.
+    timeout-minutes: 5
+    permissions:
+      # Permits actions/checkout.
+      contents: read
+      # Permits afc163/surge-preview to create and update PR comments.
+      pull-requests: write
+      # Permits afc163/surge-preview to set the commit status.
+      checks: write
+    env:
+      build_destination_path: "build"
+    steps:
+      # TODO: Move to env vars once replace string function exists
+      - name: compute preview host
+        id: preview-host
+        run: |
+          repo_no_dots="$( echo "${{ github.event.repository.name }}" | tr . - )"
+          pr_number="${{ github.event.pull_request.number }}"
+          base_path=""
+          host="${GITHUB_REPOSITORY_OWNER}-${repo_no_dots}-${GITHUB_JOB}-pr-${pr_number}.surge.sh"
+
+          echo "base_url=https://${host}${base_path}" >> "$GITHUB_OUTPUT"
+          echo "base_path=${base_path}" >> "$GITHUB_OUTPUT"
+          echo "origin=https://${host}" >> "$GITHUB_OUTPUT"
+          echo "host=${host}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@main
+      - uses: ./.github/actions/build
+        id: build
+        with:
+          build_destination_path: ${{ env.build_destination_path }}
+          base_url: ${{ steps.preview-host.outputs.base_url }}
+          base_path: ${{ steps.preview-host.outputs.base_path }}
+          origin: ${{ steps.preview-host.outputs.origin }}
+          host: ${{ steps.preview-host.outputs.host }}
+      # Pin to v1, to prevent token leaks if main is compromised.
+      - uses: afc163/surge-preview@v1
+        id: preview
+        with:
+          surge_token: ${{ secrets.SURGE_TOKEN }}
+          dist: ${{ env.build_destination_path }}
+          # Already built, so run a no-op.
+          build: "true"
+          # https://github.com/marketplace/actions/surge-pr-preview#%EF%B8%8F-inputs
+          failOnError: "true"
+          setCommitStatus: "true"
+      - run: echo "${{ steps.preview.outputs.preview_url }}"

@@ -2,8 +2,8 @@
 
     .venv/bin/python -m tools.web.pack_traces_webgpu  # -> web/data/webgpu/{traces.bin,manifest.json}
 
-The output is derived from the local source (like out/traces/) and is
-gitignored: regenerate it, don't commit it.
+The output is gitignored because of its size: the GitHub Pages build
+(.github/actions/build) generates it.
 
 traces.bin is little-endian, every section 4-byte aligned. Per content frame:
   lens   int32[strands]          vertices per strand

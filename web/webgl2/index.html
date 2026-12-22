@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MW2 waveform: WebGL2 trace player</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #000; color: #9a9; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  body { display: flex; flex-direction: column; }
+  #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { max-width: 100%; max-height: 100%; aspect-ratio: 16 / 9; image-rendering: auto; }
+  #bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 8px 12px; background: #050805; border-top: 1px solid #142014; }
+  button, select { background: #0c140c; color: #bdb; border: 1px solid #284028; border-radius: 4px; padding: 4px 10px; font: inherit; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #6c6; outline-offset: 1px; }
+  #scrub { flex: 1; min-width: 200px; accent-color: #5c5; }
+  #stats { color: #686; white-space: nowrap; }
+  #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: #8a8; text-align: center; padding: 2em; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" width="1920" height="1080"></canvas></div>
+<div id="msg">loading traces…</div>
+<div id="bar">
+  <button id="play" aria-label="Play or pause (space)">▶ play</button>
+  <input id="scrub" type="range" min="0" max="539" value="0" aria-label="Output frame">
+  <span id="frame">0 / 539</span>
+  <label>resolution
+    <select id="res">
+      <option value="1">960×540</option>
+      <option value="2" selected>1920×1080</option>
+      <option value="4">3840×2160</option>
+    </select>
+  </label>
+  <label><input id="loop" type="checkbox" checked> loop</label>
+  <span id="stats"></span>
+</div>
+<script type="module">
+import { loadPack, decodeFrame, contentIndex } from './pack.js';
+import { TraceRenderer } from './renderer.js';
+
+// URL options: ?data=../data/traces_f32.bin&scale=4&frame=251&autoplay=0
+const q = new URLSearchParams(location.search);
+const FPS = 60000 / 1001;
+const $ = (id) => document.getElementById(id);
+const canvas = $('c'), msg = $('msg');
+const renderer = new TraceRenderer(canvas);
+const scale = +(q.get('scale') || 2);
+$('res').value = String(scale);
+if (q.get('fp16') === '1') renderer.forceHalf = true;
+renderer.setScale(scale);
+if (q.get('D')) renderer.forceD = +q.get('D');
+if (q.get('fast') === '1') renderer.exact = false;
+
+let pack = null, frame = +(q.get('frame') || 0), playing = false, shownC = -1;
+let t0 = 0, f0 = 0;
+const decoded = new Map();
+
+function getFrame(c) {
+  let fr = decoded.get(c);
+  if (!fr) {
+    fr = decodeFrame(pack, c);
+    decoded.set(c, fr);
+    if (decoded.size > 8) decoded.delete(decoded.keys().next().value);
+  }
+  return fr;
+}
+
+function show(i, force = false) {
+  frame = i;
+  $('scrub').value = i;
+  $('frame').textContent = `${i} / 539  (${(12 + i / FPS).toFixed(2)} s)`;
+  const c = contentIndex(i);
+  if (c === shownC && !force) return null;       // content frames are held 2 output frames
+  const st = renderer.render(getFrame(c));
+  shownC = c;
+  $('stats').textContent = `c${c}  ${st.samples} samples  cpu ${(st.cpuSample + st.cpuTaps).toFixed(1)} ms  ${renderer.W}×${renderer.H}${renderer.floatBlend && !renderer.forceHalf ? '' : '  (fp16 splat)'}`;
+  return st;
+}
+
+function tick(now) {
+  if (!playing) return;
+  let i = f0 + Math.floor((now - t0) / 1000 * FPS);
+  if (i > 539) {
+    if ($('loop').checked) { t0 = now; f0 = 0; i = 0; } else { setPlaying(false); i = 539; }
+  }
+  if (i !== frame || shownC < 0) show(i);
+  requestAnimationFrame(tick);
+}
+
+function setPlaying(p) {
+  playing = p;
+  $('play').textContent = p ? '❚❚ pause' : '▶ play';
+  if (p) {
+    if (frame >= 539) frame = 0;
+    t0 = performance.now(); f0 = frame;
+    requestAnimationFrame(tick);
+  }
+}
+
+$('play').onclick = () => setPlaying(!playing);
+$('scrub').oninput = (e) => { show(+e.target.value); if (playing) { t0 = performance.now(); f0 = frame; } };
+$('res').onchange = (e) => { renderer.setScale(+e.target.value); show(frame, true); };
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'SELECT') return;
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  if (e.code === 'ArrowRight') show(Math.min(539, frame + 1));
+  if (e.code === 'ArrowLeft') show(Math.max(0, frame - 1));
+});
+
+// Hooks for tools/web/check_webgl2.mjs
+window.player = {
+  renderer,
+  ready: (async () => {
+    const url = q.get('data') || '../data/traces.bin';
+    pack = await loadPack(url, (f) => { msg.textContent = `loading traces… ${Math.round(f * 100)}%`; });
+    msg.remove();
+    show(frame, true);
+    if (q.get('autoplay') === '1') setPlaying(true);
+    return pack.meta.dtype;
+  })().catch((e) => { msg.textContent = String(e.message || e); throw e; }),
+  setScale(s) { renderer.setScale(s); shownC = -1; },
+  renderOutputFrame(i) { const st = show(i, true); return st; },
+  timeFrames(list, reps = 3) {
+    const out = [];
+    for (const i of list) {
+      const fr = getFrame(contentIndex(i));
+      renderer.render(fr); renderer.finish();             // warm-up
+      let best = Infinity, cpu = 0;
+      for (let r = 0; r < reps; r++) {
+        const t = performance.now();
+        const st = renderer.render(fr);
+        renderer.finish();
+        const dt = performance.now() - t;
+        if (dt < best) { best = dt; cpu = st.cpuSample + st.cpuTaps; }
+      }
+      out.push({ frame: i, ms: best, cpu_ms: cpu, samples: renderer.stats.samples });
+    }
+    return out;
+  },
+  pixelsBase64() {
+    const px = renderer.readPixels();
+    let s = '';
+    for (let i = 0; i < px.length; i += 0x8000) s += String.fromCharCode.apply(null, px.subarray(i, i + 0x8000));
+    return btoa(s);
+  },
+};
+</script>
+</body>
+</html>

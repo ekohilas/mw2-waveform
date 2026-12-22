@@ -41,10 +41,12 @@ Full history, one row per scored commit: `SCORES.md`.
 
 ## Rules
 - The source video, extracted frames and audio never get committed
-  (`*.mkv`, `*.wav`, `ref/`, `out/` are gitignored).
-- Per-frame data derived from the local source (traced strands, extracted
-  audio, fitted curves) is produced by committed scripts from the user's
-  local copy into `out/`, rather than committed itself.
+  (`*.mkv`, `*.wav`, `ref/` are gitignored).
+- The fitted traces in `out/traces/` (vector strands, haze grids, per-frame
+  look) are committed and may be distributed, e.g. shipped to a browser
+  player. They are regenerated from a local copy of the source by
+  `tools/trace/fit.py`. Other derived data in `out/` (extracted audio,
+  renders) stays gitignored.
 
 ## Setup
 ```
@@ -62,6 +64,11 @@ tools/extract_ref.sh            # -> ref/frames/0000..0539.png (960x540)
 .venv/bin/python -m src.traces --still 251                # one frame -> out/trace_still_0251.png
 ```
 See `docs/inverse.md` for long runs (restarting the fitter every few frames).
+
+Live in the browser (WebGL2, see `docs/web-webgl2.md`):
+```
+python3 -m http.server 8000   # open http://localhost:8000/web/webgl2/
+```
 
 ## Scoring
 ```
@@ -88,6 +95,7 @@ Calibration baselines:
 | `docs/renderer.md` | the parametric style-only renderer (`src/render.py`) and its scene format |
 | `docs/audio.md` | why the waveform is **not** driven by the trailer's audio; the envelope prior it does give |
 | `docs/inverse.md` | per-frame inverse rendering: model, loss, fitting, results, limits |
+| `docs/web-webgl2.md` | live WebGL2 trace player in the browser: pack format, passes, fidelity vs `src/traces.py`, performance |
 
 ## Layout
 | path | role |
@@ -99,6 +107,7 @@ Calibration baselines:
 | `tools/trace/` | inverse-rendering fitter, torch metrics (validated against the scorer), pipeline check |
 | `tools/analysis/`, `tools/audio/` | measurement scripts behind `docs/analysis.md` and `docs/audio.md` |
 | `tools/score.py`, `tools/extract_ref.sh` | scorer and reference extraction |
+| `web/webgl2/`, `tools/web/` | WebGL2 trace player; trace packer, headless check and comparison scripts |
 
 ## Known issues
 - Frame 251 (and possibly others) has a small magenta speck on the tallest

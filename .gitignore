@@ -12,3 +12,7 @@ __pycache__/
 *.pyc
 .DS_Store
 .claude/worktrees/
+# Packed traces: only the quantised pack the WebGL2 player loads is committed
+web/data/*
+!web/data/traces.bin
+node_modules/

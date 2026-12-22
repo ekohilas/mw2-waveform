@@ -12,7 +12,7 @@ python3 -m http.server 8000                    # from the repo root
 # open http://localhost:8000/web/webgpu/
 ```
 `web/data/webgpu/` is derived from the local source, like `out/traces/`, so it is
-gitignored. Regenerate it, don't commit it. WebGPU needs a secure context:
+gitignored because of its size; the GitHub Pages build generates it. WebGPU needs a secure context:
 `localhost` or https.
 
 The page has play/pause, a frame scrubber and a resolution menu (960×540,
