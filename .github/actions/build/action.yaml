@@ -1,0 +1,33 @@
+name: build
+description: Builds the site for deployment.
+
+inputs:
+  build_destination_path:
+    description: Path to build the site to.
+    required: true
+  base_url:
+    description: Full URL the site is served from, e.g. https://user.github.io/repo
+    required: true
+  base_path:
+    description: Path prefix the site is served under, e.g. /repo (empty at the root).
+    required: true
+  origin:
+    description: Origin the site is served from, e.g. https://user.github.io
+    required: true
+  host:
+    description: Host the site is served from, e.g. user.github.io
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Plain static files with relative URLs, so the base_* inputs aren't needed.
+    - name: copy the WebGL2 player and its data
+      shell: bash
+      env:
+        DESTINATION: ${{ inputs.build_destination_path }}
+      run: |
+        mkdir -p "$DESTINATION/data"
+        cp web/index.html "$DESTINATION/"
+        cp -r web/webgl2 "$DESTINATION/webgl2"
+        cp web/data/traces.bin "$DESTINATION/data/"

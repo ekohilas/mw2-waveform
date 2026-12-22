@@ -19,6 +19,11 @@ python3 tools/web/pack_traces.py --float32    # optional lossless pack -> web/da
 commit it only when `out/traces/` changes: each version adds about 34 MB to
 the history. The rest of `web/data/` is gitignored.
 
+On a push to `main`, `.github/workflows/deploy.yaml` publishes the player to
+GitHub Pages at <https://ekohilas.github.io/mw2-waveform/>. The workflows come
+from `static-website-template`; only `.github/actions/build` is specific to
+this repo. PR previews on surge.sh run only if a `SURGE_TOKEN` secret is set.
+
 Controls: play/pause (or Space), the scrub bar, the ← → keys to step one
 frame, a loop checkbox, and a resolution selector (960×540, 1920×1080,
 3840×2160). Output runs at 60000/1001 fps, and each content frame is held for
