@@ -1,6 +1,6 @@
 """Pack out/traces/*.npz into one binary + manifest for the browser renderers.
 
-    .venv/bin/python -m tools.web.pack_traces            # -> web/data/traces.bin, web/data/manifest.json
+    .venv/bin/python -m tools.web.pack_traces_webgpu  # -> web/data/webgpu/{traces.bin,manifest.json}
 
 The output is derived from the local source (like out/traces/) and is
 gitignored: regenerate it, don't commit it.
@@ -23,7 +23,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 TRACE_DIR = os.path.join(ROOT, "out", "traces")
-OUT_DIR = os.path.join(ROOT, "web", "data")
+OUT_DIR = os.path.join(ROOT, "web", "data", "webgpu")
 TW, TH = 960, 540
 LOOK_KEYS = ("sigma", "A", "soft_sigma", "offset", "haze_rgb")
 

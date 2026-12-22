@@ -7,11 +7,11 @@ so its frames match the Python renderer to rounding error at any scale.
 
 ## Run
 ```
-.venv/bin/python -m tools.web.pack_traces      # out/traces/*.npz -> web/data/{traces.bin,manifest.json} (76 MB)
+.venv/bin/python -m tools.web.pack_traces_webgpu      # out/traces/*.npz -> web/data/webgpu/{traces.bin,manifest.json} (76 MB)
 python3 -m http.server 8000                    # from the repo root
 # open http://localhost:8000/web/webgpu/
 ```
-`web/data/` is derived from the local source, like `out/traces/`, so it is
+`web/data/webgpu/` is derived from the local source, like `out/traces/`, so it is
 gitignored. Regenerate it, don't commit it. WebGPU needs a secure context:
 `localhost` or https.
 
@@ -22,7 +22,7 @@ natively, not upscaled. Query parameters: `?frame=N` sets the start frame,
 compute and readback without drawing to the canvas (see "Headless" below).
 Without WebGPU, the page says so and stops.
 
-## Data (`tools/web/pack_traces.py`)
+## Data (`tools/web/pack_traces_webgpu.py`)
 `traces.bin`, little-endian and 4-byte aligned. Per content frame:
 `lens int32[strands]`, `verts float32[verts×4]` (interleaved x, y, b, u in
 trace px, full precision) and `haze float32[68×120]`. `manifest.json`

@@ -28,7 +28,7 @@ function factor(n) {
   return f;
 }
 
-/** Fetch web/data/manifest.json + traces.bin. */
+/** Fetch web/data/webgpu/manifest.json + traces.bin. */
 export async function loadTraces(base, onProgress) {
   const man = await (await fetch(base + "manifest.json")).json();
   const res = await fetch(base + "traces.bin");

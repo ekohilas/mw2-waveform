@@ -12,5 +12,3 @@ __pycache__/
 *.pyc
 .DS_Store
 .claude/worktrees/
-# Packed browser data (derived from out/traces/, regenerate with tools/web/pack_traces.py)
-web/data/

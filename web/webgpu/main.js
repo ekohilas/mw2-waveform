@@ -4,7 +4,7 @@ const FPS = 60000 / 1001;
 const $ = (id) => document.getElementById(id);
 const status = (t) => { $("status").textContent = t; };
 const params = new URLSearchParams(location.search);
-const DATA = params.get("data") || "../data/";
+const DATA = params.get("data") || "../data/webgpu/";
 // ?nopresent=1: compute + readback only (headless SwiftShader loses the device on canvas present)
 const PRESENT = !params.get("nopresent");
 
