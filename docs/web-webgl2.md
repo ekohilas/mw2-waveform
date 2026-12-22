@@ -139,8 +139,8 @@ Default quantised pack (`traces.bin`), same frames:
 Every 12th output frame (45 in all) was also compared at 960×540 with the
 player before it was optimised: at most 1 level apart.
 
-Not checked against Python: the other 535 output frames. Not checked at all:
-any real GPU. Every number
+Not checked against Python: the other 535 output frames. Pixel accuracy
+was not checked on a real GPU. Every number
 here comes from SwiftShader, so a driver's own float rounding could differ
 slightly.
 
@@ -164,8 +164,11 @@ Per pass at frame 421 on SwiftShader, 1080p / 4K: splat 260 / 582 ms, sharp
 strands 125 / 475, compose 65 / 316, soft strands 233 / 245, wide glow
 10 / 22.
 
-Real GPUs weight these passes differently, so the speed-up there is unknown.
-The budget is 33 ms per content frame (29.97 fps).
+**On a real GPU** (Apple M5, macOS 27.3, Chrome 159), GPU time per content frame
+during playback, five readings each: median 13.2 ms at 1080p (highest 16.1)
+and 14.8 ms at 4K (highest 18.0), with steady 60 fps page updates. The budget
+is 33 ms per content frame (29.97 fps). The version before the optimisation
+was not measured there, so the speed-up on a real GPU is unknown.
 
 ## Known gaps
 
