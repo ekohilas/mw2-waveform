@@ -54,7 +54,8 @@ tile masks (`tiles.js`) are imported from `web/webgl2/`. What differs:
   a pixel costs `(64 + 2R) / 64` buffer reads instead of `2R + 1`. Software
   adapters pay more for the barrier than that saves (3.1 s against 1.8 s for
   frame 421 at 1080p on SwiftShader), so they read directly instead. Both
-  give the same result. Which is faster on a real GPU is **not measured**.
+  give the same result. On an Apple M5 the two are too close to rank (see
+  Performance).
 * **Packed half floats.** Blurred values hold one channel per distinct σ_k,
   two in every fitted look, in one u32.
 * **GPU memory.** About 75 MB at 1080p and 300 MB at 4K.
@@ -164,8 +165,19 @@ numbers say nothing about real GPUs:
 
 Best of 3 per frame (`--time`), render plus GPU wait, one run after another.
 The exact renderer spends its time in four 2D FFTs over the whole padded
-canvas. The budget is 33 ms per content frame (29.97 fps). Whether a real GPU
-meets it has **not been measured**; the status line on the page shows it.
+canvas.
+
+**On a real GPU** (Apple M5, macOS 27.3, Chrome 159), the page's ms/content frame
+during playback, median (highest) of five readings. It includes some waiting:
+
+| renderer | 1920×1080 | 3840×2160 |
+|---|---|---|
+| fast, shared reads (default) | 15.5 (18.1) ms | 19.6 (22.0) ms |
+| fast, direct reads | 12.1 (21.4) ms | 21.5 (23.5) ms |
+| exact | 24.2 (28.4) ms | 104.7 (114.5) ms |
+
+The budget is 33 ms per content frame (29.97 fps). Only exact at 4K misses it,
+with about 8% of page updates late.
 
 ## Browser support
 WebGPU ships in Chrome and Edge (desktop since 113, Android since 121) and in
@@ -183,10 +195,12 @@ But calling `getCurrentTexture()` / presenting a WebGPU canvas destroys
 the device ("Device was destroyed"), and adding `--use-angle=swiftshader`
 or `--enable-features=Vulkan` made the page hang. So the check runs with
 `?nopresent=1` and reads the compute output back. The `PRESENT` render
-pass is the one part of the page not exercised by the automated check.
+pass is the one part of the page not exercised by the automated check. It does
+draw in Chrome on an Apple M5.
 
 ## Known gaps
-* Canvas presentation and real-GPU frame rates are unverified (see above).
+* Only one real GPU has been tried (Apple M5), for speed and drawing, not for
+  pixel accuracy.
 * No fallback renderer: without WebGPU, the page shows a message.
 * The whole pack downloads before the first frame: 34 MB, or 76 MB for exact.
 * There is no frame interpolation: each content frame is held for 2 output
