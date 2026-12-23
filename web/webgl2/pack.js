@@ -12,20 +12,25 @@ function halfToFloat(h) {
 export async function loadPack(url, onProgress) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`fetch ${url}: ${res.status} (run tools/web/pack_traces.py)`);
+  // a compressed response's content-length is the compressed size, so it only
+  // serves as a progress estimate
   const total = +res.headers.get('content-length') || 0;
   let buf;
   if (res.body && total && onProgress) {
-    buf = new Uint8Array(total);
+    const chunks = [];
     const reader = res.body.getReader();
     let got = 0;
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      buf.set(value, got);
+      chunks.push(value);
       got += value.length;
-      onProgress(got / total);
+      onProgress(Math.min(1, got / total));
     }
-    buf = buf.buffer;
+    const all = new Uint8Array(got);
+    let at = 0;
+    for (const c of chunks) { all.set(c, at); at += c.length; }
+    buf = all.buffer;
   } else {
     buf = await res.arrayBuffer();
   }
