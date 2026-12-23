@@ -1,0 +1,46 @@
+name: preview-teardown
+
+on:
+  pull_request:
+    types:
+      - closed
+
+concurrency:
+  # Shares the preview workflow's group.
+  group: preview-${{ github.event.pull_request.number }}
+  # If we're tearing down a preview, any pending jobs don't need to complete.
+  cancel-in-progress: true
+
+# Default to no permissions for safety and clarity.
+permissions: {}
+
+jobs:
+  check-surge-token:
+    if: vars.ACTIONS_PREVIEW != 'false'
+    runs-on: ubuntu-latest
+    outputs:
+      has_token: ${{ secrets.SURGE_TOKEN != '' }}
+    steps:
+      - run: 'echo "TODO: Remove this job in favor of https://github.com/actions/runner/issues/1138"'
+
+  # Needs to match the job name in the preview workflow.
+  # afc163/surge-preview uses the job name in the url.
+  preview:
+    needs: check-surge-token
+    # Without a token, surge-preview falls back to a shared public token.
+    if: vars.ACTIONS_PREVIEW != 'false' && needs.check-surge-token.outputs.has_token == 'true'
+    runs-on: ubuntu-latest
+    # Prevents a stuck teardown from running for 360 minutes on error.
+    timeout-minutes: 5
+    permissions:
+      # Permits afc163/surge-preview to update the PR comment.
+      pull-requests: write
+    steps:
+      # Pin to v1, to prevent token leaks if main is compromised.
+      - uses: afc163/surge-preview@v1
+        with:
+          surge_token: ${{ secrets.SURGE_TOKEN }}
+          # https://github.com/marketplace/actions/surge-pr-preview#%EF%B8%8F-inputs
+          teardown: "true"
+          # Teardown will fail if there's no deployed preview.
+          failOnError: "false"

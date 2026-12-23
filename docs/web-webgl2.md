@@ -1,0 +1,192 @@
+# WebGL2 trace player
+
+`web/webgl2/` plays the fitted traces in `out/traces/` live in the browser,
+drawing each frame in real time instead of decoding a video. It is a port of
+the renderer in `src/traces.py`, with the same frame model and the same
+numbers, so its output matches `python -m src.traces` to within one 8-bit
+level when it reads the lossless pack.
+
+## Run
+
+```
+python3 -m http.server 8000                   # from the repo root
+# open http://localhost:8000/web/webgl2/
+python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (34 MB, numpy only)
+python3 tools/web/pack_traces.py --float32    # optional lossless pack -> web/data/traces_f32.bin (77 MB)
+```
+
+`web/data/traces.bin` is committed, so there is no build step. Re-pack and
+commit it only when `out/traces/` changes: each version adds about 34 MB to
+the history. The rest of `web/data/` is gitignored.
+
+On a push to `main`, `.github/workflows/deploy.yaml` publishes the player to
+GitHub Pages at <https://ekohilas.github.io/mw2-waveform/>. The workflows come
+from `static-website-template`; only `.github/actions/build` is specific to
+this repo. PR previews on surge.sh run only if a `SURGE_TOKEN` secret is set.
+
+Controls: play/pause (or Space), the scrub bar, the ← → keys to step one
+frame, a loop checkbox, and a resolution selector (960×540, 1920×1080,
+3840×2160). Output runs at 60000/1001 fps, and each content frame is held for
+two output frames, as in the video. A content frame is drawn once and the
+canvas is reused for its second output frame.
+
+URL options: `?scale=1|2|4`, `?frame=N` (output frame), `?autoplay=1`,
+`?data=../data/traces_f32.bin`, `?fp32=1` (full-float splat buffer),
+`?eps=X` (where line-kernel tails are cut) and `?soft=X` (smallest binned
+layer-1 blur, in bins); see below for the last two.
+
+The status line shows CPU time per content frame, plus GPU time where the
+browser has `EXT_disjoint_timer_query_webgl2` (mostly desktop Chrome).
+
+Requirements: WebGL2 with `EXT_color_buffer_float`. Buffers for the padded
+canvas take up to about 18 MB at 960×540, 70 MB at 1080p and 280 MB at 4K.
+
+## Pack format (`tools/web/pack_traces.py`)
+
+The file is a header, a JSON index, then one blob per content frame:
+- **lens:** u32 strand lengths.
+- **x, y:** u16 of `(v + 48) · 64`, so 1/64 trace px. The largest error over
+  the clip is 0.0078 px.
+- **b:** u16 of `b / 3`.
+- **u:** u8 of `u / 2`.
+- **haze:** a 68×120 f16 grid.
+
+The index holds each frame's look (`sigma`, `A`, `soft_sigma`, `offset`,
+`haze_rgb`). The pack is 34.2 MB, or 26.9 MB with gzip -9; the f32 pack is
+76.6 MB. `python -m http.server` sends neither compressed, so a real host
+should serve them with gzip or Brotli. Deltas or entropy coding of x (about
+one vertex per column) would shrink the pack further. That hasn't been done.
+
+## Rendering (`web/webgl2/renderer.js`)
+
+All full-size buffers have the size of the Python `Canvas` padded canvas:
+pad `ceil(24.32 s)`, rounded up to the next 2·3·5 FFT size. That way pixel
+geometry and the FFT's wrap-around periods are the same as in Python.
+
+1. **Strand samples on the GPU.** Each content frame, the CPU computes the
+   PCHIP tangents and the per-segment sample counts,
+   `n = ceil(1.3 · chord / 0.5 render px)`. That's O(vertices), 1–2 ms. It
+   uploads them as vertex and segment tables. One `POINTS` draw issues a
+   vertex per arc-length sample (0.13–1.9 M). The vertex shader finds its
+   segment from `gl_VertexID` through a coarse index (one entry per 64
+   samples) and a short binary search. It evaluates the Hermite curve,
+   `|dp/dt|`, `b·ds` and the width split, in float32 as torch does.
+2. **Splat.** Each sample is a 2×2 point sprite centred on `floor(p) + 1`.
+   The fragment weight is `(1 − |dx|)(1 − |dy|)`, which is exactly the
+   bilinear splat, accumulated with additive float blending. The splat
+   buffer's r, g and b channels hold width layers 0, 1 and 2.
+3. **Wide glow (layer 2, `soft_sigma[1]`, 20–180 trace px).** The layer is
+   box-binned by D, a power of 2 with `S / D ≥ 8`. It is blurred on the
+   binned grid with a periodic kernel, then bilinearly upsampled. The bin and
+   upsample variances (D²/12 + D²/6) are subtracted from the kernel. Python
+   also applies the line kernel `σ_k`, under 1 px, after this blur; here it
+   is folded into a gain, `Σ_k A_kc n_k`.
+4. **Soft strands (layer 1, `soft_sigma[0]`, 1.3–3.9 trace px).** Python
+   blurs this layer by `soft_sigma[0]`, then by each line kernel σ_k. Two
+   Gaussians in a row are one Gaussian, so a single pass per axis blurs it by
+   `hypot(soft_sigma[0], σ_k)`, one channel per k. While the blur stays at
+   least 3 bins wide, the layer is binned like the wide glow (mostly 2×2 at
+   4K, never at 960×540).
+5. **Sharp strands (layer 0).** Blurred by the three σ_k at full resolution.
+   Equal σ_k, true for every fitted look (`σ[1] = σ[2]`), share one kernel.
+6. **Compose.** Crop the pad. Then `E = Σ_k A_kc n_k (sharp_k + soft_k +
+   wide) + haze_rgb · haze`, with `n_k = √(2π) s · σ_k s`, the peak
+   normalisation. The haze is upsampled with PyTorch's bicubic (A = −0.75,
+   `align_corners` false, clamped edges, then clamped ≥ 0), x axis in its own
+   small pass and y axis here. Then `255 · (1 − e^−E − offset)`, rounded as
+   Python rounds.
+
+**Only lit tiles are drawn (`tiles.js`).** Most of the frame is black. The CPU
+marks the 16-trace-px tiles each layer's segments touch, grows them by the
+kernel radius, and the soft and sharp passes draw just those. Skipped tiles
+stay at the cleared zero, which is what the blur would have produced.
+
+**Kernel taps match the FFT.** Python multiplies the spectrum by
+`exp(−2π² S² f²)`. That filter is separable, so each 1-D kernel is the
+inverse DFT of that spectrum (`kernels.js`), not a sampled Gaussian. Below
+about 1.5 px the spectrum is not band-limited, and the kernel rings with a
+`(−1)ⁿ/n²` tail. A tail cut at 4.5σ loses about 0.3 % of the mass per axis.
+The first version made lines about 0.6 % darker this way, which cost about
+0.005 of colour and energy against Python. The tail is now cut below 3e-4 and
+the rest rescaled to unit sum, which keeps the brightness with about a third
+of the taps (radius 14 instead of 44 for σ = 0.6 px).
+
+## Fidelity vs `src/traces.py`
+
+Checked with `node tools/web/check_webgl2.cjs`, which runs headless Chromium
+and reads the canvas back, then `python tools/web/compare_webgl2.py`. The
+reference is `render_trace()` of the same output frame at the same scale on
+CPU torch. The trailer frames (`ref/`) are not needed and were not used.
+Metrics are `tools/score.py`'s `frame_metrics` at 960×540 after an area
+downscale, with Python in the reference slot.
+
+Lossless pack (`traces_f32.bin`), frames 21, 101, 251, 345 and 421:
+
+| scale | max abs diff | mean abs diff | PSNR | fine SSIM | ssim_blur | color | energy |
+|---|---|---|---|---|---|---|---|
+| 960×540 | 1 | ≤ 0.004 | 73–76 dB | 0.9998–1.0000 | 0.9999–1.0000 | 0.9996–0.9998 | 0.9997–0.9999 |
+| 1080p | 1 | ≤ 0.002 | 75–77 dB | 0.9999–1.0000 | 1.0000 | 0.9997–0.9999 | 0.9997–0.9999 |
+| 4K | 2 | ≤ 0.015 | 66–83 dB | 0.9997–1.0000 | 0.9999–1.0000 | 0.9995–0.9999 | 0.9998–0.9999 |
+
+Default quantised pack (`traces.bin`), same frames:
+
+| scale | max abs diff | mean abs diff | PSNR | fine SSIM | ssim_blur | color | energy |
+|---|---|---|---|---|---|---|---|
+| 960×540 | 2 | ≤ 0.013 | 67–72 dB | 0.9998–0.9999 | 0.9999–1.0000 | 0.9995–0.9997 | 0.9995–0.9998 |
+| 1080p | 3 | ≤ 0.015 | 66–71 dB | 0.9998–0.9999 | 0.9999–1.0000 | 0.9994–0.9997 | 0.9995–0.9998 |
+| 4K | 5 | ≤ 0.024 | 64–71 dB | 0.9997–0.9999 | 0.9999–1.0000 | 0.9994–0.9997 | 0.9997–0.9998 |
+
+Every 12th output frame (45 in all) was also compared at 960×540 with the
+player before it was optimised: at most 1 level apart.
+
+Not checked against Python: the other 535 output frames. Pixel accuracy
+was not checked on a real GPU. Every number
+here comes from SwiftShader, so a driver's own float rounding could differ
+slightly.
+
+## Performance
+
+There is no GPU in this container. Chromium falls back to SwiftShader,
+software Vulkan on 4 CPU cores, which is orders of magnitude slower than any
+real GPU. Time per content frame, synced by a 1-px readback (`--time`, best of
+3), before and after the optimisation, run one after the other:
+
+| scale | frame | before | after | |
+|---|---|---|---|---|
+| 960×540 | 21 / 251 / 421 | 857 / 588 / 822 ms | 408 / 255 / 220 ms | 2.1–3.7× |
+| 1080p | 21 / 251 / 421 | 2489 / 2375 / 2432 ms | 802 / 493 / 735 ms | 3.1–4.8× |
+| 4K | 21 / 421 | 5039 / 10341 ms | 1729 / 1673 ms | 2.9–6.2× |
+
+CPU preparation and upload take 3–5 ms of that. Timings here vary between runs
+by tens of percent.
+
+Per pass at frame 421 on SwiftShader, 1080p / 4K: splat 260 / 582 ms, sharp
+strands 125 / 475, compose 65 / 316, soft strands 233 / 245, wide glow
+10 / 22.
+
+**On a real GPU** (Apple M5, macOS 27.3, Chrome 159), GPU time per content frame
+during playback, five readings each: median 13.2 ms at 1080p (highest 16.1)
+and 14.8 ms at 4K (highest 18.0), with steady 60 fps page updates. The budget
+is 33 ms per content frame (29.97 fps). The version before the optimisation
+was not measured there, so the speed-up on a real GPU is unknown.
+
+## Known gaps
+
+- **Fidelity is against the Python renderer, not the trailer.** The player
+  has not been scored against `ref/` (not available here). It should match
+  the trailer as well as the uncompressed Python render does: fit fine SSIM
+  0.984 over the clip, slightly above `out/traces.mp4`, because there is no
+  codec and no YUV level shift (`Mp4Writer(compensate=True)` existed only
+  to undo that shift). Canvas output is raw RGB.
+- **Colour management.** The browser shows the canvas as sRGB. The Python
+  PNGs are untagged RGB, so they should look the same, but this wasn't
+  checked on a colour-managed display.
+- **Binned blurs.** Binning plus bilinear upsampling (wide glow, and soft
+  strands at 1080p and 4K), and skipping `σ_k` on the wide glow, are
+  approximations. They cause the 2-level differences at 4K.
+- **Frame rate.** There is no frame interpolation: content steps at
+  29.97 fps.
+- **Headless crash.** One headless SwiftShader run of the multi-frame check
+  crashed the page mid-run, with the target closed. Re-runs passed every
+  time, so it looks like a SwiftShader or headless watchdog issue, not a
+  bug in the player.

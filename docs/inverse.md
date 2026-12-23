@@ -4,7 +4,8 @@ Frame-accurate re-creation by fitting, for every one of the 270 content
 frames, a set of vector strands (plus a soft haze layer) through a
 differentiable copy of the frame model, directly on the scorer's metric.
 The fitted parameters are derived data: they are regenerated from `ref/` by
-committed code into `out/traces/` (gitignored) and never committed.
+committed code into `out/traces/`. They are committed so that the
+renderers (including browser players) work without the source.
 
 ```
 .venv/bin/pip install torch                                   # 2.8.0 runs on the venv's Python 3.9, MPS backend
