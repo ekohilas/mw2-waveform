@@ -22,7 +22,8 @@ import { layerTiles, dilate, tileRects } from './tiles.js';
 
 const TW = 960, TH = 540;
 const MAX_TAPS = 128;       // uniform array size of the blur shaders
-const TILE = 16;            // tile side in trace px
+const TILE = 8;             // tile side in trace px
+const MAX_BIN = 16;         // largest bin side in trace px
 const SOFT_MIN = 3;         // layer 1 is binned while its blur stays >= this many bins
 
 // Instanced tile rectangles, in pixels of the padded canvas / uDiv.
@@ -442,11 +443,11 @@ export class TraceRenderer {
     const binned = (S, d) => Math.sqrt(Math.max(S * S - (d > 1 ? d * d / 4 : 0), 0.01)) / d;
     const S0 = look.soft_sigma[0] * s;
     let D1 = 1;
-    while (D1 < this.tile && S0 / (D1 * 2) >= this.softMin) D1 *= 2;
+    while (D1 < MAX_BIN * s && S0 / (D1 * 2) >= this.softMin) D1 *= 2;
     const softTaps = uniq((v) => kernelTaps(binned(Math.hypot(S0, v), D1), this.Wp, eps));
     const S1 = look.soft_sigma[1] * s;
     let D = 1;
-    while (D < this.tile && D * 2 <= S1 / 8) D *= 2;
+    while (D < MAX_BIN * s && D * 2 <= S1 / 8) D *= 2;
     const low = this._low('wide', D, gl.R32F), lowT = this._low('wideT', D, gl.R32F);
     const SL = binned(S1, D);
     const wideH = [gaussTaps(SL, low.w, tapRadius(SL))], wideV = [gaussTaps(SL, low.h, tapRadius(SL))];

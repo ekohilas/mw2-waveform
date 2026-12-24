@@ -47,6 +47,11 @@ export function dilate(m, cols, rows, dx, dy) {
  * in a row, cut to the pixel box `clip` and then grown to whole d-pixel bins.
  */
 export function tileRects(m, cols, rows, tile, clip, d = 1) {
+  if (d > tile) {             // merge tiles into whole bins, so that no bin is drawn twice
+    const f = d / tile, C = Math.ceil(cols / f), R = Math.ceil(rows / f), big = new Uint8Array(C * R);
+    for (let i = 0; i < m.length; i++) if (m[i]) big[Math.floor(Math.floor(i / cols) / f) * C + Math.floor(i % cols / f)] = 1;
+    return tileRects(big, C, R, d, clip, d);
+  }
   const down = (v) => Math.floor(v / d) * d, up = (v) => Math.ceil(v / d) * d;
   const out = [];
   for (let r = 0; r < rows; r++) {
