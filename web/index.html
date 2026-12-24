@@ -1,7 +1,173 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
-<title>MW2 waveform</title>
-<meta http-equiv="refresh" content="0; url=webgl2/">
-<p><a href="webgl2/">Open the WebGL2 player</a></p>
+<title>MW2 waveform, redrawn in 4K</title>
+<meta name="description" content="How nine seconds of a 720p Modern Warfare 2 teaser became curves that a browser can draw at 4K.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+// Start the download before the modules arrive.
+window.tracesResponse = fetch('data/traces.bin');
+window.tracesResponse.catch(() => {});           // reported by loadPack()
+</script>
+<link rel="modulepreload" href="webgl2/pack.js">
+<link rel="modulepreload" href="webgl2/renderer.js">
+<link rel="modulepreload" href="webgl2/kernels.js">
+<link rel="modulepreload" href="webgl2/strands.js">
+<link rel="modulepreload" href="webgl2/tiles.js">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500&family=Saira+Condensed:wght@600&display=swap">
+<style>
+  :root { color-scheme: dark; --ink: #eef6e6; --soft: #c3d1b8; --lit: #a6f25a; --gutter: max(5vw, 16px); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: var(--ink); font: 400 19px/1.6 Saira, system-ui, sans-serif; overflow-x: clip; }
+  /* The canvas stays put behind the page. Its opacity over black is the dimming. */
+  #stage { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; background: #000 center / cover no-repeat; }
+  #stage canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+  main { position: relative; }
+  h1, h2, .figure { font-family: "Saira Condensed", Saira, sans-serif; font-weight: 600; line-height: 1.05; margin: 0; text-wrap: balance; }
+  h1 { font-size: clamp(38px, 5.4vw, 64px); }
+  h2 { font-size: clamp(32px, 3.8vw, 46px); }
+  p { margin: 16px 0 0; }
+  a { color: var(--lit); }
+  :focus-visible { outline: 2px solid var(--lit); outline-offset: 3px; }
+  header, footer { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--gutter) 48px; }
+  header p { margin-top: 8px; color: var(--soft); }
+  section { max-width: calc(680px + 2 * var(--gutter)); margin: 0 auto; padding: 14vh var(--gutter); }
+  .figure { font-size: clamp(56px, 9vw, 104px); color: var(--lit); margin-top: 28px; }
+  .figure + p { margin-top: 4px; color: var(--soft); font-size: 17px; }
+  footer { padding-top: 60vh; }
+  footer p { max-width: 640px; }
+  footer small { font-size: 14px; color: var(--soft); max-width: 640px; margin-top: 20px; padding-right: 96px; }
+  #play { position: fixed; right: var(--gutter); bottom: 20px; min-height: 44px; padding: 0 16px; font: 500 16px/1 Saira, system-ui, sans-serif;
+          color: var(--ink); background: #0b120a; border: 1px solid #2b3d24; border-radius: 4px; cursor: pointer; }
+  #play[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" role="img" aria-label="A glowing green waveform pulsing on a black background"></canvas></div>
+<main>
+  <header>
+    <h1>Nine seconds of 720p, redrawn in 4K</h1>
+    <p>Scroll to see how it was made</p>
+  </header>
+  <section>
+    <h2>It starts with a teaser trailer</h2>
+    <p>From 0:12 to 0:21, the <a href="https://www.youtube.com/watch?v=iXEQTZEizaQ">Modern Warfare 2 teaser</a> shows a green waveform on black. The source is 720p, so the lines turn soft on a modern screen. The goal was to redraw them with code, sharp at any size.</p>
+    <div class="figure">270</div>
+    <p>distinct pictures, each held for two video frames</p>
+  </section>
+  <section>
+    <h2>The sound isn't drawing the lines</h2>
+    <p>The obvious guess was an audio waveform. But no stretch of the soundtrack matched the shapes any better than audio from a different moment did. The sound only follows how busy the picture gets, so the lines had to come from the picture itself.</p>
+    <div class="figure">0.88</div>
+    <p>correlation between loudness and activity on screen</p>
+  </section>
+  <section>
+    <h2>Every picture becomes a set of strands</h2>
+    <p>Each one is traced into curves with their own position, brightness and width. The computer redraws the picture from those curves, compares it with the original, and nudges the curves until the two agree.</p>
+    <div class="figure">3.7 hours</div>
+    <p>to fit all 270 pictures</p>
+  </section>
+  <section>
+    <h2>Light is added up, not painted</h2>
+    <p>Strands add light wherever they cross, much like a long exposure. Green saturates first, then red, then blue. That's why a faint strand stays deep green while a bright crossing turns almost white.</p>
+    <div class="figure">0.982</div>
+    <p>similarity to the original in the lit areas (SSIM, where 1 is identical)</p>
+  </section>
+  <section>
+    <h2>Your browser is drawing it now</h2>
+    <p>There's no video file behind this text. Curves have no fixed resolution, so your graphics card draws the strands at a size that suits your screen, up to 4K.</p>
+    <div class="figure">1.9 million</div>
+    <p>points of light in the heaviest pictures</p>
+  </section>
+  <section>
+    <h2>It copies the look, not the recipe</h2>
+    <p>The curves reproduce what each picture shows. They don't explain the code that first made it: how the strands move, how they interact, or where the ghostly shapes come from. That part is still open.</p>
+  </section>
+  <footer>
+    <h2>See every line</h2>
+    <p><a href="webgl2/?scale=4&amp;autoplay=1">Open the player in 4K</a> to step through it frame by frame, or <a href="https://github.com/ekohilas/mw2-waveform">read the code</a>.</p>
+    <small>Unofficial fan project, not affiliated with or endorsed by Activision or Infinity Ward. Modern Warfare is a trademark of Activision.</small>
+  </footer>
+</main>
+<button id="play" hidden>Pause</button>
+<script type="module">
+import { loadPack, decodeFrame, contentIndex } from './webgl2/pack.js';
+import { TraceRenderer } from './webgl2/renderer.js';
+
+const FPS = 60000 / 1001, LAST = 539;
+const DIM = 0.28;                                // brightness of the waveform behind the text
+const SLOW_MS = 28, SAMPLE = 20;                 // step the resolution down when this many ticks average slower
+const canvas = document.getElementById('c'), stage = document.getElementById('stage'), button = document.getElementById('play');
+
+/** Full brightness on the first and last screens, dimmed in between. */
+function dim() {
+  const h = innerHeight, left = document.documentElement.scrollHeight - h - scrollY;
+  const p = Math.min(1, Math.max(0, Math.min(scrollY, left) / (h * 0.7)));
+  stage.style.opacity = 1 - (1 - DIM) * p * p * (3 - 2 * p);
+}
+addEventListener('scroll', dim, { passive: true });
+addEventListener('resize', dim);
+dim();
+
+/** The smallest render scale (x 960) that covers the screen; phones stop at 1080p. */
+function fittingScale() {
+  const w = Math.max(innerWidth, innerHeight * 16 / 9) * devicePixelRatio;
+  const s = w <= 1100 ? 1 : w <= 2200 ? 2 : 4;
+  return matchMedia('(pointer: coarse)').matches ? Math.min(s, 2) : s;
+}
+
+async function start() {
+  const renderer = new TraceRenderer(canvas);
+  let scale = fittingScale(), pack = null, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let frame = 0, shown = -1, last = 0, clock = 0, ticks = 0, spent = 0;
+  renderer.setScale(scale);
+
+  const has = (i) => pack && pack.has(contentIndex(Math.min(LAST, i)));
+  function show(i) {
+    const c = contentIndex(i);
+    if (c === shown || !has(i)) return;          // content frames are held 2 output frames
+    renderer.render(decodeFrame(pack, c));
+    shown = c;
+  }
+  function tick(now) {
+    if (!playing) return;
+    requestAnimationFrame(tick);
+    const dt = now - last;
+    last = now;
+    if (dt > 1000) return;                       // the tab was in the background
+    if (!has(Math.floor(clock * FPS / 1000) + 30)) return;   // hold while the download catches up
+    clock = (clock + dt) % ((LAST + 1) / FPS * 1000);
+    frame = Math.floor(clock * FPS / 1000);
+    show(frame);
+    spent += dt;
+    if (++ticks === SAMPLE) {
+      if (spent / ticks > SLOW_MS && scale > 1) { renderer.setScale(scale /= 2); shown = -1; show(frame); }
+      ticks = spent = 0;
+    }
+  }
+  function setPlaying(p) {
+    playing = p;
+    button.textContent = p ? 'Pause' : 'Play';
+    if (p) { last = performance.now(); ticks = spent = 0; requestAnimationFrame(tick); }
+  }
+  button.onclick = () => setPlaying(!playing);
+
+  pack = await loadPack(window.tracesResponse, (p) => { pack = p; if (shown < 0) show(frame); });
+  button.hidden = false;
+  setPlaying(playing);
+  await pack.whole;
+}
+
+// Without WebGL2 or the traces, the story still reads over a still picture.
+start().catch((e) => {
+  console.error(e);
+  canvas.hidden = true;
+  canvas.style.display = 'none';
+  button.hidden = true;
+  stage.style.backgroundImage = 'url(poster.jpg)';
+});
+</script>
+</body>
 </html>

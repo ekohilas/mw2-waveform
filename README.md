@@ -67,7 +67,7 @@ See `docs/inverse.md` for long runs (restarting the fitter every few frames).
 
 Live in the browser (WebGL2, see `docs/web-webgl2.md`):
 ```
-python3 -m http.server 8000   # open http://localhost:8000/web/webgl2/
+python3 -m http.server 8000   # story: http://localhost:8000/web/   player: http://localhost:8000/web/webgl2/
 ```
 
 ## Scoring
@@ -109,6 +109,7 @@ Calibration baselines:
 | `tools/trace/` | inverse-rendering fitter, torch metrics (validated against the scorer), pipeline check |
 | `tools/analysis/`, `tools/audio/` | measurement scripts behind `docs/analysis.md` and `docs/audio.md` |
 | `tools/score.py`, `tools/extract_ref.sh` | scorer and reference extraction |
+| `web/index.html` | the site's front page: scrolling story of how it was made, over the live waveform |
 | `web/webgl2/`, `tools/web/` | WebGL2 trace player; trace packer, deploy-time compactor, headless check and comparison scripts |
 | `tests/look/` | look tests for the player (`npm run test:look`) and their reference pictures |
 | `tests/speed/`, `tests/lib/` | speed tests for the player (`npm run test:speed`) and the harness that opens it |

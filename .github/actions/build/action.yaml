@@ -22,13 +22,13 @@ runs:
   using: composite
   steps:
     # Plain static files with relative URLs, so the base_* inputs aren't needed.
-    - name: copy the WebGL2 player and its data
+    - name: copy the story page, the WebGL2 player and its data
       shell: bash
       env:
         DESTINATION: ${{ inputs.build_destination_path }}
       run: |
         mkdir -p "$DESTINATION/data"
-        cp web/index.html "$DESTINATION/"
+        cp web/index.html web/poster.jpg "$DESTINATION/"
         cp -r web/webgl2 "$DESTINATION/webgl2"
         # Reordered losslessly, so that the host's gzip makes it smaller.
         node tools/web/compact_pack.mjs web/data/traces.bin "$DESTINATION/data/traces.bin"
