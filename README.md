@@ -96,6 +96,7 @@ Calibration baselines:
 | `docs/audio.md` | why the waveform is **not** driven by the trailer's audio; the envelope prior it does give |
 | `docs/inverse.md` | per-frame inverse rendering: model, loss, fitting, results, limits |
 | `docs/web-webgl2.md` | live WebGL2 trace player in the browser: pack format, passes, fidelity vs `src/traces.py`, performance |
+| `docs/look-tests.md` | tests that fail when a change alters how the player's animation looks |
 
 ## Layout
 | path | role |
@@ -108,6 +109,7 @@ Calibration baselines:
 | `tools/analysis/`, `tools/audio/` | measurement scripts behind `docs/analysis.md` and `docs/audio.md` |
 | `tools/score.py`, `tools/extract_ref.sh` | scorer and reference extraction |
 | `web/webgl2/`, `tools/web/` | WebGL2 trace player; trace packer, deploy-time compactor, headless check and comparison scripts |
+| `tests/look/` | look tests for the player (`npm run test:look`) and their reference pictures |
 
 ## Known issues
 - Frame 251 (and possibly others) has a small magenta speck on the tallest
