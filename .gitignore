@@ -4,8 +4,9 @@
 *.mov
 *.webm
 *.wav
-# ...except the trimmed reference clip, see reference/README.md
+# ...except the trimmed reference clips, see reference/README.md
 !reference/teaser-waveform.mp4
+!reference/teaser-waveform-audio.mp4
 ref/
 # Local env / outputs
 .venv/
