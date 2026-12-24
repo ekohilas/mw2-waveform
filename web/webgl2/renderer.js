@@ -182,7 +182,8 @@ void main() {
   o = vec4(acc, 0.0, 0.0, 0.0);
 }`;
 
-const FS_COMPOSE = `#version 300 es
+// lit: whether layers 0 and 1 can reach the pixels drawn.
+const composeShader = (lit) => `#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D uSoft;
@@ -224,8 +225,8 @@ void main() {
   int x = int(gl_FragCoord.x);
   int y = uH - 1 - int(gl_FragCoord.y);          // canvas rows run top-down
   ivec2 p = ivec2(x + uPad, y + uPad);
-  vec3 K = texelFetch(uK, p, 0).rgb + up(uSoft, uD1, p);
-  vec3 E = uM * K + uMsum * up(uLow, uD, p).r + uHazeRGB * haze(ivec2(x, y));
+  ${lit ? 'vec3 K = texelFetch(uK, p, 0).rgb + up(uSoft, uD1, p);' : ''}
+  vec3 E = ${lit ? 'uM * K + ' : ''}uMsum * up(uLow, uD, p).r + uHazeRGB * haze(ivec2(x, y));
   vec3 v = clamp(255.0 * (1.0 - exp(-max(E, 0.0)) - uOffset), 0.0, 255.0);
   o = vec4(floor(v + 0.5) / 255.0, 1.0);
 }`;
@@ -268,7 +269,7 @@ export class TraceRenderer {
     this.blurProgs = new Map();
     this.progDown = compile(gl, VS_RECT, FS_DOWN);
     this.progHaze = compile(gl, VS_QUAD, FS_HAZE);
-    this.progCompose = compile(gl, VS_QUAD, FS_COMPOSE);
+    this.progCompose = [false, true].map((lit) => compile(gl, VS_RECT, composeShader(lit)));
     this.emptyVao = gl.createVertexArray();
     this.rectVao = gl.createVertexArray();
     this.rectBuf = gl.createBuffer();
@@ -398,11 +399,11 @@ export class TraceRenderer {
   }
 
   /** Clear dst, then run the current program on a list of tile rectangles. */
-  _drawRects(u, dst, rects, d) {
+  _drawRects(u, dst, rects, d, clear = true) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
     gl.viewport(0, 0, dst.w, dst.h);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (clear) gl.clear(gl.COLOR_BUFFER_BIT);
     if (!rects.length) return;
     gl.uniform3f(u.uTarget, dst.w, dst.h, d);
     gl.bindVertexArray(this.rectVao);
@@ -557,11 +558,18 @@ export class TraceRenderer {
       M[comp[k] * 3 + c] += look.A[k][c] * n[k];   // column k of uM = component k's RGB
       Ms[c] += look.A[k][c] * n[k];
     }
-    {
-      const { p, u } = this.progCompose;
+    // tiles that neither strand blur reaches skip those two layers
+    const lit = dilate(softV, nc, nr, Math.ceil(2 * edge / tl), Math.ceil(2 * edge / tl));
+    for (let i = 0; i < lit.length; i++) lit[i] |= lineV[i];
+    for (const isLit of [0, 1]) {
+      const { p, u } = this.progCompose[isLit];
+      const r = rects(isLit ? lit : lit.map((v) => 1 - v), view(0, 0));
+      for (let i = 0; i < r.length; i += 4) {      // padded canvas, top-down -> window
+        const y0 = r[i + 1] - this.pad, y1 = r[i + 3] - this.pad;
+        r[i] -= this.pad; r[i + 2] -= this.pad;
+        r[i + 1] = this.H - y1; r[i + 3] = this.H - y0;
+      }
       gl.useProgram(p);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, this.W, this.H);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.splat.tex);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, low.tex);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, hz.tex);
@@ -576,7 +584,7 @@ export class TraceRenderer {
       gl.uniform1i(u.uH, this.H);
       gl.uniform1i(u.uD, D);
       gl.uniform2f(u.uOut, this.W, this.H);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      this._drawRects(u, { fb: null, w: this.W, h: this.H }, r, 1, !isLit);
     }
     if (query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.queries.push(query); }
     mark('compose');
