@@ -108,7 +108,7 @@ Calibration baselines:
 | `tools/trace/` | inverse-rendering fitter, torch metrics (validated against the scorer), pipeline check |
 | `tools/analysis/`, `tools/audio/` | measurement scripts behind `docs/analysis.md` and `docs/audio.md` |
 | `tools/score.py`, `tools/extract_ref.sh` | scorer and reference extraction |
-| `web/index.html` | the site's front page: scrolling story of how it was made, over the live waveform |
+| `web/index.html`, `web/stages.js` | the site's front page: scrolling story of how it was made, over the live waveform |
 | `web/webgl2/`, `tools/web/` | WebGL2 trace player; trace packer, deploy-time compactor, headless check and comparison scripts |
 | `tests/speed/`, `tests/lib/` | speed tests for the player (`npm run test:speed`) and the harness that opens it |
 
