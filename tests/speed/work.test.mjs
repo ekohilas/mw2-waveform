@@ -17,7 +17,7 @@ const flat = ({ mean, worst, textureBytes }) => ({
 });
 
 for (const scale of [1, 2, 4]) {
-  test(`work per frame stays in budget at ${960 * scale}x${540 * scale}`, async (t) => {
+  test(`work per frame stays in budget at ${960 * scale}x${540 * scale}`, async () => {
     const page = await openPlayer(browser, server.url, { scale, init: countGl });
     const { budget, createdOnReplay } = await measureClip(page);
     await page.close();
@@ -26,9 +26,12 @@ for (const scale of [1, 2, 4]) {
     for (const k of Object.keys(max)) assert.ok(now[k] > 0, `${k} is ${now[k]}: work.mjs no longer sees this work`);
     const over = Object.keys(max).filter((k) => now[k] > max[k]);
     const under = Object.keys(max).filter((k) => now[k] < max[k]);
-    if (under.length) t.diagnostic(`less work than budgeted, lock it in with npm run test:speed:update\n  ${under.map(change).join('\n  ')}`);
-    assert.equal(over.length, 0, `more work per frame than budgeted:\n  ${over.map(change).join('\n  ')}\n`
-      + 'If this is worth it, run npm run test:speed:update and commit budgets.json.');
+    const hint = 'npm run test:speed:update, and commit budgets.json.';
+    const problems = [
+      over.length && `more work per frame than budgeted:\n  ${over.map(change).join('\n  ')}\nIf this is worth it, run ${hint}`,
+      under.length && `less work per frame than budgeted:\n  ${under.map(change).join('\n  ')}\nLock the gain in: run ${hint}`,
+    ].filter(Boolean);
+    assert.equal(problems.length, 0, problems.join('\n'));
     assert.equal(createdOnReplay, 0, 'textures, buffers or shaders are created again on the second play');
   });
 }

@@ -16,24 +16,37 @@ import { ROOT, serve, launch, openPlayer } from '../lib/player.mjs';
 const FRAMES = [21, 251, 345];
 // More frames than the player caches, so each one is decoded again, as in playback.
 const CPU_FRAMES = [21, 61, 101, 141, 181, 221, 251, 301, 345, 381, 421, 461];
-// The limits are above the noise measured on GitHub's runners: docs/speed-tests.md.
+// Above the noise measured on GitHub's runners: docs/speed-tests.md.
+export const LIMIT = 1.02;
 export const CASES = [
-  { name: 'frame 960x540', scale: 1, limit: 1.02, rounds: 10 },
-  { name: 'frame 1080p', scale: 2, limit: 1.02, rounds: 8 },
-  { name: 'frame 4K', scale: 4, limit: 1.02, rounds: 8 },
+  { name: 'frame 960x540', scale: 1, rounds: 10 },
+  { name: 'frame 1080p', scale: 2, rounds: 8 },
+  { name: 'frame 4K', scale: 4, rounds: 8 },
   // JavaScript and uploads only. A few ms, so it would vanish in the times above.
-  { name: 'cpu 1080p', scale: 2, limit: 1.02, rounds: 60, cpu: true },
+  { name: 'cpu 1080p', scale: 2, rounds: 60, cpu: true },
 ];
 
-const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+export const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 /** The commit to compare with: SPEED_BASE, or where HEAD left origin/main. */
 export function baseCommit(ref = process.env.SPEED_BASE) {
   return ref ? git('rev-parse', '--verify', `${ref}^{commit}`) : git('merge-base', 'HEAD', 'origin/main');
 }
 
+/** The id of a commit's web/ folder: the same for commits with the same player. */
+export function webTree(commit) {
+  try {
+    git('cat-file', '-e', `${commit}^{commit}`);
+  } catch {                                      // CI has a shallow clone
+    const shallow = git('rev-parse', '--is-shallow-repository') === 'true';
+    git('fetch', '--no-tags', ...(shallow ? ['--depth=1'] : []), 'origin', commit);
+  }
+  return git('rev-parse', `${commit}:web`);
+}
+
 /** Copy web/ of a commit to a temporary folder. */
 function exportWeb(commit) {
+  webTree(commit);                               // fetches it if needed
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speed-base-'));
   const tar = path.join(dir, 'web.tar');
   git('archive', '-o', tar, commit, 'web');
@@ -65,19 +78,26 @@ function sample(page, cpu) {
 }
 
 /**
- * Compare this checkout with the base commit. Each case gives the median over
- * the rounds of new time / base time, averaged over its frames. A case just
- * over its limit is measured again with three times the rounds before it counts.
+ * Compare this checkout with other commits. `commits` maps the names of the
+ * cases to time to the commit to time against. Returns a map from the name to
+ * the median over the rounds of new time / old time, averaged over the frames.
+ * A case just past LIMIT, slower or faster, is measured again with three times
+ * the rounds before it counts.
  */
-export async function compare(commit, { log = () => {} } = {}) {
-  const dir = exportWeb(commit), cleanup = [() => fs.rmSync(dir, { recursive: true })];
+export async function compare(commits, { log = () => {} } = {}) {
+  const cleanup = [];
   try {
     const now = await serve(ROOT); cleanup.unshift(now.close);
-    const base = await serve(dir); cleanup.unshift(base.close);
+    const urls = {};
+    for (const commit of new Set(Object.values(commits))) {
+      const dir = exportWeb(commit); cleanup.unshift(() => fs.rmSync(dir, { recursive: true }));
+      const old = await serve(dir); cleanup.unshift(old.close);
+      urls[commit] = old.url;
+    }
     const browser = await launch(); cleanup.unshift(() => browser.close());
-    const results = [];
-    for (const { name, scale, limit, rounds, cpu = false } of CASES) {
-      const pages = [await openPlayer(browser, base.url, { scale }), await openPlayer(browser, now.url, { scale })];
+    const results = {};
+    for (const { name, scale, rounds, cpu = false } of CASES.filter((c) => commits[c.name])) {
+      const pages = [await openPlayer(browser, urls[commits[name]], { scale }), await openPlayer(browser, now.url, { scale })];
       const ratios = [], times = [[], []];
       const run = async (n) => {
         for (let r = 0; r < n; r++) {
@@ -90,12 +110,11 @@ export async function compare(commit, { log = () => {} } = {}) {
       const ratio = () => Math.exp(ratios.reduce((a, v) => a + Math.log(median(v)), 0) / ratios.length);
       for (const p of pages) for (let i = 0; i < (cpu ? 5 : 1); i++) await sample(p, cpu);   // warm up
       await run(rounds);
-      const first = ratio();
-      const close = first > limit && first < limit + 0.03;      // could still be noise
+      const first = ratio(), past = Math.max(first, 1 / first);
+      const close = past > LIMIT && past < LIMIT + 0.03;        // could still be noise
       if (close) { ratios.length = 0; times[0].length = times[1].length = 0; await run(3 * rounds); }
-      const res = { name, limit, ratio: ratio(), base: median(times[0]), now: median(times[1]), remeasured: close };
-      results.push(res);
-      log(`${name.padEnd(14)} ${res.base.toFixed(1).padStart(7)} -> ${res.now.toFixed(1).padStart(7)} ms   x${res.ratio.toFixed(3)}  (limit x${limit.toFixed(2)})${res.remeasured ? `  measured again, first x${first.toFixed(3)}` : ''}`);
+      results[name] = ratio();
+      log(`${name.padEnd(14)} ${commits[name].slice(0, 7)} ${median(times[0]).toFixed(1).padStart(7)} -> ${median(times[1]).toFixed(1).padStart(7)} ms   x${results[name].toFixed(3)}${close ? `  measured again, first x${first.toFixed(3)}` : ''}`);
       for (const p of pages) await p.close();
     }
     return results;
@@ -104,9 +123,12 @@ export async function compare(commit, { log = () => {} } = {}) {
   }
 }
 
+/** The same commit for every case. */
+export const allCases = (commit) => Object.fromEntries(CASES.map((c) => [c.name, commit]));
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const commit = baseCommit(process.argv[2]);
-  console.log(`base ${commit.slice(0, 7)} -> this checkout, median times on this machine`);
-  const slow = (await compare(commit, { log: console.log })).filter((r) => r.ratio > r.limit);
+  console.log(`${commit.slice(0, 7)} -> this checkout, median times on this machine`);
+  const slow = Object.values(await compare(allCases(commit), { log: console.log })).filter((x) => x > LIMIT);
   process.exitCode = slow.length ? 1 : 0;
 }

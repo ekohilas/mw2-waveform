@@ -19,7 +19,7 @@ jobs:
   speed:
     runs-on: ubuntu-latest
     # Prevents a stuck browser from running for 360 minutes.
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       # Permits actions/checkout.
       contents: read
