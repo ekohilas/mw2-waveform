@@ -1,0 +1,38 @@
+name: speed
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+
+concurrency:
+  group: speed-${{ github.event.pull_request.number }}
+  # Only the latest push matters.
+  cancel-in-progress: true
+
+# Default to no permissions for safety and clarity.
+permissions: {}
+
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    # Prevents a stuck browser from running for 360 minutes.
+    timeout-minutes: 15
+    permissions:
+      # Permits actions/checkout.
+      contents: read
+    steps:
+      - uses: actions/checkout@main
+        with:
+          # The merge commit and its parents: HEAD^1 is the base branch.
+          fetch-depth: 2
+      - uses: actions/setup-node@main
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:speed
+        env:
+          SPEED_BASE: HEAD^1

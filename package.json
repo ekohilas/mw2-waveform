@@ -3,8 +3,8 @@
   "private": true,
   "description": "Test tooling only: the player in web/ has no dependencies and no build step.",
   "scripts": {
-    "test:perf": "node --test --test-concurrency=1 --test-reporter=spec \"tests/perf/*.test.mjs\"",
-    "test:perf:update": "node tests/perf/update_budgets.mjs"
+    "test:speed": "node --test --test-concurrency=1 --test-reporter=spec \"tests/speed/*.test.mjs\"",
+    "test:speed:update": "node tests/speed/update_budgets.mjs"
   },
   "devDependencies": {
     "playwright": "1.63.0"
