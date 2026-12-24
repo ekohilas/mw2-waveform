@@ -91,12 +91,16 @@ export function opener(browser, url) {
   };
 }
 
-/** All drawings, shrunk, in one picture. */
-export async function captureSheet(page) {
+/** All drawings, shrunk, in one picture. each(drawing) also gets every one at full size. */
+export async function captureSheet(page, each = () => {}) {
   const w = 960 / THUMB, h = 540 / THUMB;
   const sheet = { width: w * SHEET_COLS, height: h * Math.ceil(DRAWINGS / SHEET_COLS) };
   sheet.data = Buffer.alloc(sheet.width * sheet.height * 3);
-  for (let d = 0; d < DRAWINGS; d++) paste(sheet, shrink(await capture(page, outputFrame(d)), THUMB), ...cell(d));
+  for (let d = 0; d < DRAWINGS; d++) {
+    const drawing = await capture(page, outputFrame(d));
+    paste(sheet, shrink(drawing, THUMB), ...cell(d));
+    await each(drawing);
+  }
   return sheet;
 }
 const cell = (d) => [(d % SHEET_COLS) * 960 / THUMB, Math.floor(d / SHEET_COLS) * 540 / THUMB];
