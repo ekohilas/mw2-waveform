@@ -19,7 +19,7 @@ and they change from run to run. So no test has a limit in milliseconds.
 | work per frame (`work.test.mjs`) | any count differs from `budgets.json`, by however little | more draws, points, pixels, blur reads, uploads or texture memory |
 | second play (`work.test.mjs`) | textures, buffers or shaders are created on it | leaks and mid-playback stutter |
 | playback (`work.test.mjs`) | the clock drifts, a held frame is drawn twice, or a paused player draws | wasted renders |
-| timing (`time.test.mjs`) | a frame, or its JavaScript alone, takes over 1.02× the time of the base version or of the fastest version so far, or a gain isn't recorded | heavier shaders and slower JavaScript, which the counts can't see |
+| timing (`time.test.mjs`) | a frame, or its JavaScript alone, takes over 1.02× the time of the base version or of the fastest version so far, or a gain isn't recorded; JavaScript can be traded for faster frames, see below | heavier shaders and slower JavaScript, which the counts can't see |
 
 **Work** is counted by wrapping the WebGL2 context and dropping the draws, over
 all 270 content frames at 960×540, 1080p and 4K. The counts don't depend on the
@@ -44,13 +44,23 @@ Gains are kept, and small losses can't add up:
   gain is recorded: commit `web/`, run `npm run test:speed:fastest`, and commit
   `fastest.json`.
 
+**Trades:** JavaScript may get over 2 % slower when the same change makes frames
+over 2 % faster than the base, averaged over the three resolutions. The test
+then asks for the new JavaScript time to be recorded, with the same command as a
+gain. A ceiling holds however good the trade is: JavaScript may never take over
+1.4× the time it took in commit b13a4e8 (`CEILING` in `ratchet.mjs`), about 4 ms
+a frame where that version takes 2.9 ms. It is a ratio because milliseconds
+depend on the machine: that same player took between 2.2 and 4.0 ms on the 16
+runners below. The ceiling matters because software rendering makes drawing
+look more expensive, compared with JavaScript, than it is on a real GPU.
+
 The fastest versions come from the base's `fastest.json`, so a pull request can't
-loosen its own check. To accept a slowdown for good, record it by name, such as
+loosen its own check. To accept any other slowdown for good, record it by name, such as
 `npm run test:speed:fastest -- "frame 4K"`, and merge with the check red. The
 next pull request then compares with the new version.
 
 The second comparison is skipped when `web/` is unchanged, and when the fastest
-version is the same player as the base.
+version is the same player as the base. So is the one with the ceiling.
 
 ## Why 2 %
 
