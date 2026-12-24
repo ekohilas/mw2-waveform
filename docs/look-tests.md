@@ -19,7 +19,7 @@ npm run test:look                   # about 2 minutes
 | 7 frames at 960×540, 2 at 1080p, and the centre of 2 at 4K, pixel by pixel | changes to line width, glow, haze, colour, brightness or position |
 | all 270 drawings, shrunk to 96×54, in one sheet | a change that shows only in some frames, or changed trace data |
 | a frame drawn again after another frame and another resolution | leftovers from earlier drawings |
-| a screenshot of the canvas on the page | CSS that recolours, scales or moves the picture |
+| a screenshot of the canvas on the page | CSS that recolours, filters or scales the picture |
 | canvas size and 16:9 shape in three window sizes | stretching, or a wrong resolution |
 | playback on a fake clock | wrong speed, skipped drawings, a broken loop |
 

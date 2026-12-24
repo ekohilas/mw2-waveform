@@ -1,4 +1,5 @@
 // How far apart two pictures may be before the look counts as changed.
+import fs from 'node:fs';
 import path from 'node:path';
 import { RESULTS, writePng } from './capture.mjs';
 
@@ -36,8 +37,8 @@ export const describe = (r) => `mean ${r.mean.toFixed(3)} (limit ${LIMITS.mean})
 /** Throws when the pictures differ, and leaves reference | actual | difference x 16 in RESULTS. */
 export function assertSame(name, actual, expected) {
   const r = compare(actual, expected);
-  if (same(r)) return r;
   const file = path.join(RESULTS, `${name}.png`);
+  if (same(r)) { fs.rmSync(file, { force: true }); return r; }
   writePng(file, sideBySide(actual, expected));
   throw new Error(`${name} looks different: ${describe(r)}.\nReference, actual and difference x 16, side by side: ${path.relative(process.cwd(), file)}`);
 }
