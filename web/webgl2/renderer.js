@@ -106,7 +106,8 @@ void main() {
 
 // Separable 1-D convolution. Up to 3 kernels run at once (tap r, g, b, zero
 // past each kernel's own radius); swz picks the source channel each reads.
-function blurShader(swz, wrap) {
+// edge: 'wrap', 'clamp', or 'none' when no read can leave the texture.
+function blurShader(swz, edge) {
   return `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -116,7 +117,8 @@ uniform ivec2 uDir;
 uniform int uR;
 out vec4 o;
 vec3 S(ivec2 q, ivec2 sz) {
-  ${wrap ? 'q += sz * (ivec2(lessThan(q, ivec2(0))) - ivec2(greaterThanEqual(q, sz)));   // kernels reach at most sz / 2' : 'q = clamp(q, ivec2(0), sz - 1);   // the padded canvas edge is ~0'}
+  ${{ none: '', wrap: 'q += sz * (ivec2(lessThan(q, ivec2(0))) - ivec2(greaterThanEqual(q, sz)));   // kernels reach at most sz / 2',
+      clamp: 'q = clamp(q, ivec2(0), sz - 1);   // the padded canvas edge is ~0' }[edge]}
   return texelFetch(uSrc, q, 0).${swz};
 }
 void main() {
@@ -366,12 +368,14 @@ export class TraceRenderer {
   /** Blur src into dst along dir; taps = up to 3 kernels (r, g, b). */
   _blur(src, dst, dir, taps, swz, rects, d = 1, wrap = false) {
     const gl = this.gl;
-    const key = `${swz}|${wrap}`;
+    const R = Math.max(...taps.map((t) => t.length)) - 1;
+    // the padding is wide enough for the kernels in use; the clamp is a fallback
+    const edge = wrap ? 'wrap' : (R + 2) * d <= this.pad ? 'none' : 'clamp';
+    const key = `${swz}|${edge}`;
     let prog = this.blurProgs.get(key);
-    if (!prog) { prog = compile(gl, VS_RECT, blurShader(swz, wrap)); this.blurProgs.set(key, prog); }
+    if (!prog) { prog = compile(gl, VS_RECT, blurShader(swz, edge)); this.blurProgs.set(key, prog); }
     const { p, u } = prog;
     gl.useProgram(p);
-    const R = Math.max(...taps.map((t) => t.length)) - 1;
     if (R >= MAX_TAPS) throw new Error(`kernel radius ${R} > ${MAX_TAPS - 1}`);
     this.tapData.fill(0);
     taps.forEach((t, k) => { for (let i = 0; i < t.length; i++) this.tapData[i * 3 + k] = t[i]; });
