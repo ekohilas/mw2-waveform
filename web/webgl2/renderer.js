@@ -452,7 +452,13 @@ export class TraceRenderer {
     const wideH = [gaussTaps(SL, low.w, tapRadius(SL))], wideV = [gaussTaps(SL, low.h, tapRadius(SL))];
     // tiles each pass has to draw
     const tl = this.tile, nc = this.cols, nr = this.rows;
-    const rects = (m) => tileRects(m, nc, nr, tl);
+    const rects = (m, clip, d) => tileRects(m, nc, nr, tl, clip, d);
+    // pixels of the padded canvas that compose reads, plus a margin
+    const view = (mx, my) => [Math.max(0, this.pad - mx), Math.max(0, this.pad - my),
+      Math.min(this.Wp, this.pad + this.W + mx), Math.min(this.Hp, this.pad + this.H + my)];
+    const radius = (taps) => Math.max(...taps.map((t) => t.length)) - 1;
+    const whole = view(this.Wp, this.Hp);
+    const edge = D1 > 1 ? D1 : 0;         // the bilinear upsample reads one more bin
     const reach = (taps, d) => Math.ceil(Math.max(...taps.map((t) => t.length)) * d / tl);
     const all = new Float32Array([0, 0, nc * tl, nr * tl]);
     const [m0, m1, m2] = layerTiles(fr, s, (s - 1) / 2 + this.pad, tl, nc, nr);
@@ -503,25 +509,26 @@ export class TraceRenderer {
     }
     mark('splat');
     // ---- layer 2: wide glow
-    this._down(low, 2, rects(m2), D);
+    this._down(low, 2, rects(m2, whole, D), D);
     this._blur(low, lowT, [1, 0], wideH, 'rrr', all, D, true);
     this._blur(lowT, low, [0, 1], wideV, 'rrr', all, D, true);
     mark('wide');
     // ---- layer 1: soft strands
     const soft = this._low('soft', D1, gl.RGBA16F);
+    const softView = view(edge, edge), softViewH = view(edge, edge + (radius(softTaps) + 1) * D1);
     if (D1 > 1) {
       const softT = this._low('softT', D1, gl.RGBA16F);
-      this._down(soft, 1, rects(m1), D1);
-      this._blur(soft, softT, [1, 0], softTaps, 'rrr', rects(softH), D1);
-      this._blur(softT, soft, [0, 1], softTaps, 'rgb', rects(softV), D1);
+      this._down(soft, 1, rects(m1, whole, D1), D1);
+      this._blur(soft, softT, [1, 0], softTaps, 'rrr', rects(softH, softViewH, D1), D1);
+      this._blur(softT, soft, [0, 1], softTaps, 'rgb', rects(softV, softView, D1), D1);
     } else {
-      this._blur(T.splat, T.tmp, [1, 0], softTaps, 'ggg', rects(softH));
-      this._blur(T.tmp, soft, [0, 1], softTaps, 'rgb', rects(softV));
+      this._blur(T.splat, T.tmp, [1, 0], softTaps, 'ggg', rects(softH, softViewH));
+      this._blur(T.tmp, soft, [0, 1], softTaps, 'rgb', rects(softV, softView));
     }
     mark('soft');
     // ---- layer 0: sharp strands; K reuses SPLAT, which is done with
-    this._blur(T.splat, T.tmp, [1, 0], lineTaps, 'rrr', rects(lineH));
-    this._blur(T.tmp, T.splat, [0, 1], lineTaps, 'rgb', rects(lineV));
+    this._blur(T.splat, T.tmp, [1, 0], lineTaps, 'rrr', rects(lineH, view(0, radius(lineTaps))));
+    this._blur(T.tmp, T.splat, [0, 1], lineTaps, 'rgb', rects(lineV, view(0, 0)));
     mark('line');
     // ---- haze, x axis
     const hz = this._hazeTarget(fr.hazeH);

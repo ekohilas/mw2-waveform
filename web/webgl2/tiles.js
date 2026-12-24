@@ -42,15 +42,21 @@ export function dilate(m, cols, rows, dx, dy) {
   return o;
 }
 
-/** Mask -> Float32Array of (x0, y0, x1, y1) pixel boxes, one per run of tiles in a row. */
-export function tileRects(m, cols, rows, tile) {
+/**
+ * Mask -> Float32Array of (x0, y0, x1, y1) pixel boxes, one per run of tiles
+ * in a row, cut to the pixel box `clip` and then grown to whole d-pixel bins.
+ */
+export function tileRects(m, cols, rows, tile, clip, d = 1) {
+  const down = (v) => Math.floor(v / d) * d, up = (v) => Math.ceil(v / d) * d;
   const out = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (!m[r * cols + c]) continue;
       const c0 = c;
       while (c < cols && m[r * cols + c]) c++;
-      out.push(c0 * tile, r * tile, c * tile, (r + 1) * tile);
+      const x0 = Math.max(c0 * tile, clip[0]), y0 = Math.max(r * tile, clip[1]);
+      const x1 = Math.min(c * tile, clip[2]), y1 = Math.min((r + 1) * tile, clip[3]);
+      if (x0 < x1 && y0 < y1) out.push(down(x0), down(y0), up(x1), up(y1));
     }
   }
   return new Float32Array(out);
