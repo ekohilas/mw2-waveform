@@ -33,21 +33,21 @@ limit is measured again with three times the rounds before it fails.
 
 ## Why 2 %
 
-Measured on 2026-12-24 on 14 GitHub runners (four CPU models), with the player
+Measured on 2026-12-24 on 16 GitHub runners (five CPU models), with the player
 timed against itself, and against itself plus a wait of 3 % or 5 % of each
 frame's time. The numbers are how often one measurement came out over 2 %:
 
 | case | no change | 3 % slower | 5 % slower | largest result with no change |
 |---|---|---|---|---|
-| 960×540 | 0 of 28 | 14 of 14 | 14 of 14 | +1.6 % |
-| 1080p | 0 of 28 | 13 of 14 | 14 of 14 | +1.7 % |
-| 4K | 0 of 28 | 13 of 14 | 14 of 14 | +1.7 % |
-| JavaScript | 0 of 28 | 10 of 14 | 14 of 14 | +1.1 % |
+| 960×540 | 0 of 32 | 16 of 16 | 16 of 16 | +1.6 % |
+| 1080p | 0 of 32 | 15 of 16 | 16 of 16 | +1.7 % |
+| 4K | 0 of 32 | 15 of 16 | 16 of 16 | +1.7 % |
+| JavaScript | 0 of 32 | 12 of 16 | 16 of 16 | +1.1 % |
 
-At a limit of 1 %, 7 of the 112 measurements with no change would have been
+At a limit of 1 %, 7 of the 128 measurements with no change would have been
 over it. After this, the rounds for 4K went from 5 to 8 and for JavaScript from
 30 to 60, to catch more of the 3 % cases. The work counts were identical on all
-14 runners, so they have no tolerance. The script is `tests/speed/noise.mjs` in
+16 runners, so they have no tolerance. The script is `tests/speed/noise.mjs` in
 commit 39b451b.
 
 ## Limits
