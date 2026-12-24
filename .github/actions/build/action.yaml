@@ -30,4 +30,5 @@ runs:
         mkdir -p "$DESTINATION/data"
         cp web/index.html "$DESTINATION/"
         cp -r web/webgl2 "$DESTINATION/webgl2"
-        cp web/data/traces.bin "$DESTINATION/data/"
+        # Reordered losslessly, so that the host's gzip makes it smaller.
+        node tools/web/compact_pack.mjs web/data/traces.bin "$DESTINATION/data/traces.bin"

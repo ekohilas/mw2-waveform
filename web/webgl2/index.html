@@ -4,6 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MW2 waveform: WebGL2 trace player</title>
+<script>
+// Start the download before the modules arrive. URL option: ?data=../data/traces_f32.bin
+window.tracesResponse = fetch(new URLSearchParams(location.search).get('data') || '../data/traces.bin');
+window.tracesResponse.catch(() => {});           // reported by loadPack()
+</script>
+<link rel="modulepreload" href="pack.js">
+<link rel="modulepreload" href="renderer.js">
+<link rel="modulepreload" href="kernels.js">
+<link rel="modulepreload" href="strands.js">
+<link rel="modulepreload" href="tiles.js">
 <style>
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: #000; color: #9a9; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; }
@@ -15,6 +25,7 @@
   button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #6c6; outline-offset: 1px; }
   #scrub { flex: 1; min-width: 200px; accent-color: #5c5; }
   #stats { color: #686; white-space: nowrap; }
+  #msg[hidden] { display: none; }
   #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: #8a8; text-align: center; padding: 2em; }
 </style>
 </head>
@@ -39,7 +50,7 @@
 import { loadPack, decodeFrame, contentIndex } from './pack.js';
 import { TraceRenderer } from './renderer.js';
 
-// URL options: ?data=../data/traces_f32.bin&scale=4&frame=251&autoplay=0
+// URL options (and ?data=, above): ?scale=4&frame=251&autoplay=0
 const q = new URLSearchParams(location.search);
 const FPS = 60000 / 1001;
 const $ = (id) => document.getElementById(id);
@@ -53,7 +64,7 @@ if (q.get('soft')) renderer.softMin = +q.get('soft');
 if (q.get('eps')) renderer.tailEps = +q.get('eps');
 
 let pack = null, frame = +(q.get('frame') || 0), playing = false, shownC = -1;
-let t0 = 0, f0 = 0;
+let t0 = 0, f0 = 0, waiting = true;
 const decoded = new Map();
 
 function getFrame(c) {
@@ -71,6 +82,9 @@ function show(i, force = false) {
   $('scrub').value = i;
   $('frame').textContent = `${i} / 539  (${(12 + i / FPS).toFixed(2)} s)`;
   const c = contentIndex(i);
+  waiting = !pack || !pack.has(c);
+  msg.hidden = !waiting;
+  if (waiting) return null;                      // drawn by onProgress once it has arrived
   if (c === shownC && !force) return null;       // content frames are held 2 output frames
   const st = renderer.render(getFrame(c));
   shownC = c;
@@ -78,13 +92,27 @@ function show(i, force = false) {
   return st;
 }
 
+// A frame can play once it and the next two seconds have arrived.
+const buffered = (i) => pack && pack.has(contentIndex(Math.min(539, i + 120)));
+
+function onProgress(p) {
+  pack = p;
+  msg.textContent = `loading traces… ${Math.round(p.progress * 100)}%`;
+  if (waiting && !playing) show(frame, true);
+}
+
 function tick(now) {
   if (!playing) return;
+  if (waiting && !buffered(frame)) {             // hold the clock while the download catches up
+    t0 = now; f0 = frame;
+    requestAnimationFrame(tick);
+    return;
+  }
   let i = f0 + Math.floor((now - t0) / 1000 * FPS);
   if (i > 539) {
     if ($('loop').checked) { t0 = now; f0 = 0; i = 0; } else { setPlaying(false); i = 539; }
   }
-  if (i !== frame || shownC < 0) show(i);
+  if (i !== frame || waiting) show(i);
   requestAnimationFrame(tick);
 }
 
@@ -112,13 +140,12 @@ addEventListener('keydown', (e) => {
 window.player = {
   renderer,
   ready: (async () => {
-    const url = q.get('data') || '../data/traces.bin';
-    pack = await loadPack(url, (f) => { msg.textContent = `loading traces… ${Math.round(f * 100)}%`; });
-    msg.remove();
-    show(frame, true);
+    pack = await loadPack(window.tracesResponse, onProgress);
+    if (shownC < 0) show(frame, true);
+    await pack.whole;
     if (q.get('autoplay') === '1') setPlaying(true);
     return pack.meta.dtype;
-  })().catch((e) => { msg.textContent = String(e.message || e); throw e; }),
+  })().catch((e) => { msg.textContent = String(e.message || e); msg.hidden = false; throw e; }),
   setScale(s) { renderer.setScale(s); shownC = -1; },
   renderOutputFrame(i) { const st = show(i, true); return st; },
   timeFrames(list, reps = 3) {

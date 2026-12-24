@@ -9,32 +9,48 @@ function halfToFloat(h) {
   return s * (1 + f / 1024) * Math.pow(2, e - 15);
 }
 
-export async function loadPack(url, onProgress) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`fetch ${url}: ${res.status} (run tools/web/pack_traces.py)`);
-  // a compressed response's content-length is the compressed size, so it only
-  // serves as a progress estimate
-  const total = +res.headers.get('content-length') || 0;
-  let buf;
-  if (res.body && total && onProgress) {
-    const chunks = [];
-    const reader = res.body.getReader();
-    let got = 0;
-    for (;;) {
+/**
+ * Fetch a pack and read it as it arrives. Resolves once the index is in; the
+ * frames follow in order. The result has the decoder's `meta`, plus
+ *   has(c)    whether content frame c has arrived
+ *   progress  arrived share of the file, 0..1
+ *   whole     promise for the end of the download
+ * onProgress runs after every chunk. `response` is what fetch() returned.
+ */
+export async function loadPack(response, onProgress = () => {}) {
+  const res = await response;
+  if (!res.ok) throw new Error(`fetch ${res.url}: ${res.status} (run tools/web/pack_traces.py)`);
+  const reader = res.body.getReader();
+  let buf = new Uint8Array(1 << 18), got = 0, pack = null;
+  const read = async (until) => {
+    while (got < until()) {
       const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
+      if (done) throw new Error(`trace pack ends early, at ${got} bytes`);
+      if (got + value.length > buf.length) {
+        const grown = new Uint8Array(Math.max(buf.length * 2, got + value.length));
+        grown.set(buf.subarray(0, got));
+        buf = grown;
+      }
+      buf.set(value, got);
       got += value.length;
-      onProgress(Math.min(1, got / total));
+      if (pack) { pack.progress = got / pack.size; onProgress(pack); }
     }
-    const all = new Uint8Array(got);
-    let at = 0;
-    for (const c of chunks) { all.set(c, at); at += c.length; }
-    buf = all.buffer;
-  } else {
-    buf = await res.arrayBuffer();
+  };
+  await read(() => 12);
+  const start = 12 + new DataView(buf.buffer).getUint32(8, true);
+  await read(() => start);
+  pack = parsePack(buf.buffer);
+  pack.has = (c) => got >= pack.byC.get(c).end;
+  if (buf.length < pack.size) {              // the index gives the file size: allocate once
+    const full = new Uint8Array(pack.size);
+    full.set(buf.subarray(0, got));
+    buf = full;
+    pack.buf = buf.buffer;
   }
-  return parsePack(buf);
+  pack.progress = got / pack.size;
+  pack.whole = read(() => pack.size).then(() => pack);
+  onProgress(pack);
+  return pack;
 }
 
 export function parsePack(buf) {
@@ -45,8 +61,26 @@ export function parsePack(buf) {
   const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, jsonLen)));
   const base = 12 + jsonLen;
   const byC = new Map();
-  for (const fr of meta.frames) byC.set(fr.c, fr);
-  return { meta, buf, base, byC };
+  let size = base;
+  for (const fr of meta.frames) {
+    const [gh, gw] = fr.haze_shape;
+    fr.end = base + fr.off.haze + gh * gw * (meta.dtype === 'f32' ? 4 : 2);   // haze is a frame's last array
+    size = Math.max(size, fr.end);
+    byC.set(fr.c, fr);
+  }
+  return { meta, buf, base, byC, size };
+}
+
+/** n u16 values; in a compact pack (tools/web/compact_pack.mjs) they are split
+ *  into low and high bytes, and x and y hold differences. */
+function readU16(pack, off, n, delta) {
+  if (!pack.meta.delta) return new Uint16Array(pack.buf, pack.base + off, n);
+  const p = new Uint8Array(pack.buf, pack.base + off, 2 * n), v = new Uint16Array(n);
+  for (let i = 0, prev = 0; i < n; i++) {
+    v[i] = prev + (p[i] | p[n + i] << 8);        // wraps at 2^16
+    if (delta) prev = v[i];
+  }
+  return v;
 }
 
 // Decoded strand arrays (Float32Array x, y, b, u; Uint32Array lens) and haze.
@@ -65,7 +99,7 @@ export function decodeFrame(pack, c) {
     u = new Float32Array(buf, base + o.u, n);
     haze = new Float32Array(buf, base + o.haze, gh * gw);
   } else {
-    const qx = new Uint16Array(buf, base + o.x, n), qy = new Uint16Array(buf, base + o.y, n);
+    const qx = readU16(pack, o.x, n, true), qy = readU16(pack, o.y, n, true);
     const qb = new Uint16Array(buf, base + o.b, n), qu = new Uint8Array(buf, base + o.u, n);
     x = new Float32Array(n); y = new Float32Array(n); b = new Float32Array(n); u = new Float32Array(n);
     const is = 1 / meta.q_scale, off = meta.q_off, bs = meta.b_max / 65535;
@@ -75,7 +109,7 @@ export function decodeFrame(pack, c) {
       b[i] = qb[i] * bs;
       u[i] = qu[i] * (2 / 255);
     }
-    const qh = new Uint16Array(buf, base + o.haze, gh * gw);
+    const qh = readU16(pack, o.haze, gh * gw, false);
     haze = new Float32Array(gh * gw);
     for (let i = 0; i < qh.length; i++) haze[i] = halfToFloat(qh[i]);
   }
