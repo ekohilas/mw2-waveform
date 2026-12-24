@@ -1,0 +1,13 @@
+{
+  "name": "mw2-waveform-tests",
+  "private": true,
+  "description": "Test tooling only: the player in web/ has no dependencies and no build step.",
+  "scripts": {
+    "test:speed": "node --test --test-concurrency=1 --test-reporter=spec \"tests/speed/*.test.mjs\"",
+    "test:speed:update": "node tests/speed/update_budgets.mjs",
+    "test:speed:fastest": "node tests/speed/update_fastest.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
