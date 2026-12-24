@@ -2,9 +2,16 @@
 // made by changing a decoded frame before the renderer draws it.
 
 const BARE = [0.18, 0.22, 0.17];                 // pale colour of a strand before it gets light, per line kernel
+const SOFT_SIGMA = 0.6;                          // blur of the 720p stage, in 960x540 px
 
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+/** Widen the line kernels by a Gaussian without adding light (A is peak brightness). */
+function soften(look, by) {
+  const sigma = look.sigma.map((s) => Math.hypot(s, by));
+  return { ...look, sigma, A: look.A.map((rgb, k) => rgb.map((v) => v * look.sigma[k] / sigma[k])) };
+}
 
 /**
  * A copy of `fr` part of the way through the re-creation.
@@ -12,9 +19,11 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
  *           Brightness, colour and width come in first, then the haze.
  *   ghosts  0: the finished picture, 1: only the strands wide enough to blur
  *           into soft shapes
+ *   soft    0: as sharp as the renderer draws, 1: about as soft as 720p
  * Strand width u runs from 0 (sharp) through 1 (soft) to 2 (wide glow).
  */
-export function stageFrame(fr, { glow = 1, ghosts = 0 }) {
+export function stageFrame(fr, { glow = 1, ghosts = 0, soft = 0 }) {
+  if (soft > 0) fr = { ...fr, look: soften(fr.look, SOFT_SIGMA * soft) };
   if (glow >= 1 && ghosts <= 0) return fr;
   const n = fr.b.length, b = new Float32Array(n), u = new Float32Array(n);
   const lit = clamp01(glow / 0.7), hazeGain = clamp01((glow - 0.5) / 0.5) * (1 - ghosts);
