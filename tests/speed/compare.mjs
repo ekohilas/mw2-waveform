@@ -13,15 +13,16 @@ import { pathToFileURL } from 'node:url';
 import { ROOT, serve, launch, openPlayer } from '../lib/player.mjs';
 
 // Sparse, typical and dense frames (0.13, 0.27 and 0.64 M samples at 960x540).
-export const FRAMES = [21, 251, 345];
+const FRAMES = [21, 251, 345];
 // More frames than the player caches, so each one is decoded again, as in playback.
-export const CPU_FRAMES = [21, 61, 101, 141, 181, 221, 251, 301, 345, 381, 421, 461];
+const CPU_FRAMES = [21, 61, 101, 141, 181, 221, 251, 301, 345, 381, 421, 461];
+// The limits are above the noise measured on GitHub's runners: docs/speed-tests.md.
 export const CASES = [
-  { name: 'frame 960x540', scale: 1, limit: 1.1, rounds: 10 },
-  { name: 'frame 1080p', scale: 2, limit: 1.1, rounds: 8 },
-  { name: 'frame 4K', scale: 4, limit: 1.1, rounds: 5 },
+  { name: 'frame 960x540', scale: 1, limit: 1.02, rounds: 10 },
+  { name: 'frame 1080p', scale: 2, limit: 1.02, rounds: 8 },
+  { name: 'frame 4K', scale: 4, limit: 1.02, rounds: 8 },
   // JavaScript and uploads only. A few ms, so it would vanish in the times above.
-  { name: 'cpu 1080p', scale: 2, limit: 1.2, rounds: 30, cpu: true },
+  { name: 'cpu 1080p', scale: 2, limit: 1.02, rounds: 60, cpu: true },
 ];
 
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -32,7 +33,7 @@ export function baseCommit(ref = process.env.SPEED_BASE) {
 }
 
 /** Copy web/ of a commit to a temporary folder. */
-export function exportWeb(commit) {
+function exportWeb(commit) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speed-base-'));
   const tar = path.join(dir, 'web.tar');
   git('archive', '-o', tar, commit, 'web');
@@ -41,10 +42,10 @@ export function exportWeb(commit) {
   return dir;
 }
 
-export const median = (v) => { const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const median = (v) => { const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 /** One timing for each entry: ms for a frame, or for all CPU_FRAMES together. */
-export function sample(page, cpu) {
+function sample(page, cpu) {
   return page.evaluate(({ frames, cpu }) => {
     const { player } = window, gl = player.renderer.gl;
     const px = new Uint8Array(4);
@@ -90,11 +91,11 @@ export async function compare(commit, { log = () => {} } = {}) {
       for (const p of pages) for (let i = 0; i < (cpu ? 5 : 1); i++) await sample(p, cpu);   // warm up
       await run(rounds);
       const first = ratio();
-      const close = first > limit && first < limit + 0.15;      // could still be noise
+      const close = first > limit && first < limit + 0.03;      // could still be noise
       if (close) { ratios.length = 0; times[0].length = times[1].length = 0; await run(3 * rounds); }
       const res = { name, limit, ratio: ratio(), base: median(times[0]), now: median(times[1]), remeasured: close };
       results.push(res);
-      log(`${name.padEnd(14)} ${res.base.toFixed(1).padStart(7)} -> ${res.now.toFixed(1).padStart(7)} ms   x${res.ratio.toFixed(3)}  (limit x${limit})${res.remeasured ? `  measured again, first x${first.toFixed(3)}` : ''}`);
+      log(`${name.padEnd(14)} ${res.base.toFixed(1).padStart(7)} -> ${res.now.toFixed(1).padStart(7)} ms   x${res.ratio.toFixed(3)}  (limit x${limit.toFixed(2)})${res.remeasured ? `  measured again, first x${first.toFixed(3)}` : ''}`);
       for (const p of pages) await p.close();
     }
     return results;

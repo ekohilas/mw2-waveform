@@ -15,10 +15,10 @@ and they change from run to run. So no test has a limit in milliseconds.
 
 | test | fails when | catches |
 |---|---|---|
-| work per frame (`work.test.mjs`) | any count is over 1 % above `budgets.json` | more draws, points, pixels, blur reads, uploads or texture memory |
+| work per frame (`work.test.mjs`) | any count is above `budgets.json`, by however little | more draws, points, pixels, blur reads, uploads or texture memory |
 | second play (`work.test.mjs`) | textures, buffers or shaders are created on it | leaks and mid-playback stutter |
 | playback (`work.test.mjs`) | the clock drifts, a held frame is drawn twice, or a paused player draws | wasted renders |
-| timing (`time.test.mjs`) | a frame takes over 1.1× the base version's time, or the JavaScript over 1.2× | heavier shaders and slower JavaScript, which the counts can't see |
+| timing (`time.test.mjs`) | a frame, or its JavaScript alone, takes over 1.02× the base version's time | heavier shaders and slower JavaScript, which the counts can't see |
 
 **Work** is counted by wrapping the WebGL2 context and dropping the draws, over
 all 270 content frames at 960×540, 1080p and 4K. The counts don't depend on the
@@ -31,11 +31,30 @@ and compares the median ratio. The base is where the branch left `origin/main`,
 or `SPEED_BASE`; in CI it is the pull request's target. A case just over its
 limit is measured again with three times the rounds before it fails.
 
+## Why 2 %
+
+Measured on 2026-12-24 on 14 GitHub runners (four CPU models), with the player
+timed against itself, and against itself plus a wait of 3 % or 5 % of each
+frame's time. The numbers are how often one measurement came out over 2 %:
+
+| case | no change | 3 % slower | 5 % slower | largest result with no change |
+|---|---|---|---|---|
+| 960×540 | 0 of 28 | 14 of 14 | 14 of 14 | +1.6 % |
+| 1080p | 0 of 28 | 13 of 14 | 14 of 14 | +1.7 % |
+| 4K | 0 of 28 | 13 of 14 | 14 of 14 | +1.7 % |
+| JavaScript | 0 of 28 | 10 of 14 | 14 of 14 | +1.1 % |
+
+At a limit of 1 %, 7 of the 112 measurements with no change would have been
+over it. After this, the rounds for 4K went from 5 to 8 and for JavaScript from
+30 to 60, to catch more of the 3 % cases. The work counts were identical on all
+14 runners, so they have no tolerance. The script is `tests/speed/noise.mjs` in
+commit 39b451b.
+
 ## Limits
 
 - Everything runs on SwiftShader (software rendering). A shader that is only
   slow on a real GPU can pass.
-- Timing compares with the base only, so several changes of a few percent each
+- Timing compares with the base only, so several changes of up to 2 % each
   can add up unseen, unless they also raise a count.
 - `work.mjs` reads the uniforms `uTarget` and `uR` and the rectangle buffer. If
   the renderer stops using them, the test fails and `work.mjs` needs updating.

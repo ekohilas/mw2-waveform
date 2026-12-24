@@ -8,5 +8,5 @@ test('frames take no longer than in the base version', async (t) => {
   t.diagnostic(`base ${commit.slice(0, 7)}; ms on this machine, only the ratio counts`);
   const results = await compare(commit, { log: (s) => t.diagnostic(s) });
   const slow = results.filter((r) => r.ratio > r.limit);
-  assert.equal(slow.length, 0, slow.map((r) => `${r.name} takes x${r.ratio.toFixed(2)} the time of the base version (limit x${r.limit})`).join('\n'));
+  assert.equal(slow.length, 0, slow.map((r) => `${r.name} takes x${r.ratio.toFixed(3)} the time of the base version (limit x${r.limit})`).join('\n'));
 });

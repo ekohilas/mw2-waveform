@@ -6,7 +6,6 @@ import { serve, launch, openPlayer } from '../lib/player.mjs';
 import { countGl, measureClip } from './work.mjs';
 
 const budgets = JSON.parse(fs.readFileSync(new URL('budgets.json', import.meta.url)));
-const TOLERANCE = 0.01;       // for rounding differences between machines
 let server, browser;
 before(async () => { server = await serve(); browser = await launch(); });
 after(async () => { await browser?.close(); await server?.close(); });
@@ -23,10 +22,10 @@ for (const scale of [1, 2, 4]) {
     const { budget, createdOnReplay } = await measureClip(page);
     await page.close();
     const now = flat(budget), max = flat(budgets[scale]);
-    const change = (k) => `${k}: ${max[k]} -> ${now[k]} (${(100 * (now[k] / max[k] - 1)).toFixed(1)} %)`;
+    const change = (k) => `${k}: ${max[k]} -> ${now[k]} (${(100 * (now[k] / max[k] - 1)).toFixed(2)} %)`;
     for (const k of Object.keys(max)) assert.ok(now[k] > 0, `${k} is ${now[k]}: work.mjs no longer sees this work`);
-    const over = Object.keys(max).filter((k) => now[k] > max[k] * (1 + TOLERANCE));
-    const under = Object.keys(max).filter((k) => now[k] < max[k] * (1 - TOLERANCE));
+    const over = Object.keys(max).filter((k) => now[k] > max[k]);
+    const under = Object.keys(max).filter((k) => now[k] < max[k]);
     if (under.length) t.diagnostic(`less work than budgeted, lock it in with npm run test:speed:update\n  ${under.map(change).join('\n  ')}`);
     assert.equal(over.length, 0, `more work per frame than budgeted:\n  ${over.map(change).join('\n  ')}\n`
       + 'If this is worth it, run npm run test:speed:update and commit budgets.json.');
