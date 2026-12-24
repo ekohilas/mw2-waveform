@@ -461,7 +461,6 @@ export class TraceRenderer {
     const whole = view(this.Wp, this.Hp);
     const edge = D1 > 1 ? D1 : 0;         // the bilinear upsample reads one more bin
     const reach = (taps, d) => Math.ceil(Math.max(...taps.map((t) => t.length)) * d / tl);
-    const all = new Float32Array([0, 0, nc * tl, nr * tl]);
     const [m0, m1, m2] = layerTiles(fr, s, (s - 1) / 2 + this.pad, tl, nc, nr);
     const lineH = dilate(m0, nc, nr, reach(lineTaps, 1), 0), lineV = dilate(lineH, nc, nr, 0, reach(lineTaps, 1));
     const softH = dilate(m1, nc, nr, reach(softTaps, D1), 0), softV = dilate(softH, nc, nr, 0, reach(softTaps, D1));
@@ -509,10 +508,12 @@ export class TraceRenderer {
       gl.disable(gl.BLEND);
     }
     mark('splat');
-    // ---- layer 2: wide glow
+    // ---- layer 2: wide glow. The x pass skips rows without strands; both
+    // axes wrap around, so the y pass can bring any lit row into view.
+    const litRows = dilate(m2, nc, nr, nc, 0), wideView = view(D, D);
     this._down(low, 2, rects(m2, whole, D), D);
-    this._blur(low, lowT, [1, 0], wideH, 'rrr', all, D, true);
-    this._blur(lowT, low, [0, 1], wideV, 'rrr', all, D, true);
+    this._blur(low, lowT, [1, 0], wideH, 'rrr', rects(litRows, [wideView[0], 0, wideView[2], this.Hp], D), D, true);
+    this._blur(lowT, low, [0, 1], wideV, 'rrr', rects(m2.fill(1), wideView, D), D, true);
     mark('wide');
     // ---- layer 1: soft strands
     const soft = this._low('soft', D1, gl.RGBA16F);
