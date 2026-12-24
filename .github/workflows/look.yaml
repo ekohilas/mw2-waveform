@@ -1,0 +1,41 @@
+name: look
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+  # Allows for manually running this workflow from the Actions tab.
+  workflow_dispatch:
+
+# Default to no permissions for safety and clarity.
+permissions: {}
+
+concurrency:
+  group: look-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # Permits actions/checkout.
+      contents: read
+    steps:
+      - uses: actions/checkout@main
+      - uses: actions/setup-node@main
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:look
+      # Reference, actual and difference, side by side, for every picture that changed.
+      - uses: actions/upload-artifact@main
+        if: failure()
+        with:
+          name: look-differences
+          path: tests/look/results/
+          if-no-files-found: ignore

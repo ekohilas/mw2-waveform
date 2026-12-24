@@ -3,11 +3,14 @@
   "private": true,
   "description": "Test tooling only: the player in web/ has no dependencies and no build step.",
   "scripts": {
+    "test:look": "node --test --test-concurrency=1 --test-reporter=spec \"tests/look/*.test.mjs\"",
+    "test:look:update": "node tests/look/update.mjs",
     "test:speed": "node --test --test-concurrency=1 --test-reporter=spec \"tests/speed/*.test.mjs\"",
     "test:speed:update": "node tests/speed/update_budgets.mjs",
     "test:speed:fastest": "node tests/speed/update_fastest.mjs"
   },
   "devDependencies": {
-    "playwright": "1.63.0"
+    "playwright": "1.63.0",
+    "pngjs": "7.0.0"
   }
 }
