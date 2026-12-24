@@ -104,10 +104,11 @@ void main() {
   o = vec4(vMass * (w.x * w.y), 0.0);
 }`;
 
-// Separable 1-D convolution. Up to 3 kernels run at once (tap r, g, b, zero
-// past each kernel's own radius); swz picks the source channel each reads.
+// Separable 1-D convolution. swz has one source channel for each kernel that
+// runs at once, 1 to 3 (taps r, g, b, zero past each kernel's own radius).
 // edge: 'wrap', 'clamp', or 'none' when no read can leave the texture.
 function blurShader(swz, edge) {
+  const T = ['float', 'vec2', 'vec3'][swz.length - 1], ch = 'rgb'.slice(0, swz.length);
   return `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -116,7 +117,7 @@ uniform vec3 uTaps[${MAX_TAPS}];
 uniform ivec2 uDir;
 uniform int uR;
 out vec4 o;
-vec3 S(ivec2 q, ivec2 sz) {
+${T} S(ivec2 q, ivec2 sz) {
   ${{ none: '', wrap: 'q += sz * (ivec2(lessThan(q, ivec2(0))) - ivec2(greaterThanEqual(q, sz)));   // kernels reach at most sz / 2',
       clamp: 'q = clamp(q, ivec2(0), sz - 1);   // the padded canvas edge is ~0' }[edge]}
   return texelFetch(uSrc, q, 0).${swz};
@@ -124,12 +125,12 @@ vec3 S(ivec2 q, ivec2 sz) {
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   ivec2 sz = textureSize(uSrc, 0);
-  vec3 acc = uTaps[0] * S(p, sz);
+  ${T} acc = uTaps[0].${ch} * S(p, sz);
   for (int i = 1; i <= uR; i++) {
     ivec2 d = uDir * i;
-    acc += uTaps[i] * (S(p + d, sz) + S(p - d, sz));
+    acc += uTaps[i].${ch} * (S(p + d, sz) + S(p - d, sz));
   }
-  o = vec4(acc, 0.0);
+  o = vec4(acc${', 0.0'.repeat(4 - swz.length)});
 }`;
 }
 
@@ -345,7 +346,6 @@ export class TraceRenderer {
     this.rows = Math.ceil(this.Hp / this.tile);
     this.targets = {
       splat: this._target(this.Wp, this.Hp, splatFmt),
-      tmp: this._target(this.Wp, this.Hp, gl.RGBA16F),
     };
   }
 
@@ -360,7 +360,7 @@ export class TraceRenderer {
 
   /** Buffer of the padded canvas in d x d bins, kept for later frames. */
   _low(name, d, fmt) {
-    const key = `${name}${d}`;
+    const key = `${name}${d}|${fmt}`;
     return this.targets[key] ||
       (this.targets[key] = this._target(Math.ceil(this.Wp / d), Math.ceil(this.Hp / d), fmt));
   }
@@ -440,7 +440,10 @@ export class TraceRenderer {
     const eps = this.tailEps;
     // components with equal sigma share one blur (the fitted looks tie sigma[1] = sigma[2])
     const comp = look.sigma.map((v) => look.sigma.indexOf(v));
-    const uniq = (f) => look.sigma.map((v, k) => (comp[k] === k ? f(v * s) : [0]));
+    const nk = Math.max(...comp) + 1;            // blurs per layer: 2 for the fitted looks
+    const uniq = (f) => look.sigma.slice(0, nk).map((v, k) => (comp[k] === k ? f(v * s) : [0]));
+    const fmtK = [gl.R16F, gl.RG16F, gl.RGBA16F][nk - 1];
+    const one = (ch) => ch.repeat(nk), each = 'rgb'.slice(0, nk);
     const lineTaps = uniq((v) => kernelTaps(v, this.Wp, eps));
     // binned layers: the box (D^2/12) and bilinear-upsample (D^2/6) variances
     // are taken out of the kernel
@@ -516,25 +519,25 @@ export class TraceRenderer {
     // axes wrap around, so the y pass can bring any lit row into view.
     const litRows = dilate(m2, nc, nr, nc, 0), wideView = view(D, D);
     this._down(low, 2, rects(m2, whole, D), D);
-    this._blur(low, lowT, [1, 0], wideH, 'rrr', rects(litRows, [wideView[0], 0, wideView[2], this.Hp], D), D, true);
-    this._blur(lowT, low, [0, 1], wideV, 'rrr', rects(m2.fill(1), wideView, D), D, true);
+    this._blur(low, lowT, [1, 0], wideH, 'r', rects(litRows, [wideView[0], 0, wideView[2], this.Hp], D), D, true);
+    this._blur(lowT, low, [0, 1], wideV, 'r', rects(m2.fill(1), wideView, D), D, true);
     mark('wide');
     // ---- layer 1: soft strands
-    const soft = this._low('soft', D1, gl.RGBA16F);
+    const soft = this._low('soft', D1, fmtK), tmp = this._low('tmp', 1, fmtK);
     const softView = view(edge, edge), softViewH = view(edge, edge + (radius(softTaps) + 1) * D1);
     if (D1 > 1) {
-      const softT = this._low('softT', D1, gl.RGBA16F);
+      const softT = this._low('softT', D1, fmtK);
       this._down(soft, 1, rects(m1, whole, D1), D1);
-      this._blur(soft, softT, [1, 0], softTaps, 'rrr', rects(softH, softViewH, D1), D1);
-      this._blur(softT, soft, [0, 1], softTaps, 'rgb', rects(softV, softView, D1), D1);
+      this._blur(soft, softT, [1, 0], softTaps, one('r'), rects(softH, softViewH, D1), D1);
+      this._blur(softT, soft, [0, 1], softTaps, each, rects(softV, softView, D1), D1);
     } else {
-      this._blur(T.splat, T.tmp, [1, 0], softTaps, 'ggg', rects(softH, softViewH));
-      this._blur(T.tmp, soft, [0, 1], softTaps, 'rgb', rects(softV, softView));
+      this._blur(T.splat, tmp, [1, 0], softTaps, one('g'), rects(softH, softViewH));
+      this._blur(tmp, soft, [0, 1], softTaps, each, rects(softV, softView));
     }
     mark('soft');
     // ---- layer 0: sharp strands; K reuses SPLAT, which is done with
-    this._blur(T.splat, T.tmp, [1, 0], lineTaps, 'rrr', rects(lineH, view(0, radius(lineTaps))));
-    this._blur(T.tmp, T.splat, [0, 1], lineTaps, 'rgb', rects(lineV, view(0, 0)));
+    this._blur(T.splat, tmp, [1, 0], lineTaps, one('r'), rects(lineH, view(0, radius(lineTaps))));
+    this._blur(tmp, T.splat, [0, 1], lineTaps, each, rects(lineV, view(0, 0)));
     mark('line');
     // ---- haze, x axis
     const hz = this._hazeTarget(fr.hazeH);
