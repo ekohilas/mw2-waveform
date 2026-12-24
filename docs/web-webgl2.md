@@ -25,7 +25,9 @@ with the player at `webgl2/` below it. The story page draws its background with
 the same renderer, at the scale that fits the screen and zoom (at most 1080p on
 touch devices), halved when frames come too slowly. `web/stages.js` changes the
 decoded frame to show a stage of the re-creation (bare strands, light, ghosts);
-the `data-` attributes on the page's sections say which stage each one shows. The workflows come
+the `data-` attributes on the page's sections say which stage each one shows. It
+also drops the strand parts that are off screen or black: a phone held upright
+shows about a quarter of the picture's width. The workflows come
 from `static-website-template`; only `.github/actions/build` is specific to
 this repo. It runs `tools/web/compact_pack.mjs` on the pack (see below). PR previews on surge.sh run only if a `SURGE_TOKEN` secret is set.
 

@@ -3,6 +3,7 @@
 
 const BARE = [0.18, 0.22, 0.17];                 // pale colour of a strand before it gets light, per line kernel
 const SOFT_SIGMA = 0.6;                          // blur of the 720p stage, in 960x540 px
+const BLACK = 0.01;                              // strand brightness too low to show
 
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -36,4 +37,31 @@ export function stageFrame(fr, { glow = 1, ghosts = 0, soft = 0 }) {
   }
   const look = { ...fr.look, A: fr.look.A.map((rgb) => rgb.map((v, c) => mix(BARE[c], v, lit))) };
   return { ...fr, b, u, look, haze: hazeGain === 1 ? fr.haze : fr.haze.map((h) => h * hazeGain) };
+}
+
+/**
+ * A copy of `fr` with only the strand parts that can be seen: between x0 and x1
+ * (960x540 px) and not black. A phone shows a slice of the picture, and some
+ * stages turn most strands off, so this saves most of the drawing there.
+ */
+export function cropFrame(fr, x0, x1) {
+  const lens = [], keep = [], { x, b } = fr;
+  const lit = (j, s, e) => b[j] >= BLACK || (j > s && b[j - 1] >= BLACK) || (j < e - 1 && b[j + 1] >= BLACK);
+  for (let k = 0, s = 0; k < fr.lens.length; s += fr.lens[k++]) {
+    const e = s + fr.lens[k];
+    let run = 0;
+    for (let j = s; j <= e; j++) {
+      if (j < e && x[j] >= x0 && x[j] <= x1 && lit(j, s, e)) { run++; continue; }
+      if (run > 1) { lens.push(run); keep.push([j - run, j]); }
+      run = 0;
+    }
+  }
+  const total = lens.reduce((a, b) => a + b, 0);
+  const cut = (v) => {
+    const out = new Float32Array(total);
+    let at = 0;
+    for (const [from, to] of keep) { out.set(v.subarray(from, to), at); at += to - from; }
+    return out;
+  };
+  return { ...fr, lens: new Uint32Array(lens), x: cut(x), y: cut(fr.y), b: cut(b), u: cut(fr.u) };
 }
