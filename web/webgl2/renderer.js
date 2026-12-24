@@ -116,7 +116,7 @@ uniform ivec2 uDir;
 uniform int uR;
 out vec4 o;
 vec3 S(ivec2 q, ivec2 sz) {
-  ${wrap ? 'q = ((q % sz) + sz) % sz;' : 'q = clamp(q, ivec2(0), sz - 1);   // the padded canvas edge is ~0'}
+  ${wrap ? 'q += sz * (ivec2(lessThan(q, ivec2(0))) - ivec2(greaterThanEqual(q, sz)));   // kernels reach at most sz / 2' : 'q = clamp(q, ivec2(0), sz - 1);   // the padded canvas edge is ~0'}
   return texelFetch(uSrc, q, 0).${swz};
 }
 void main() {
