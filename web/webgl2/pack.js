@@ -15,11 +15,10 @@ function halfToFloat(h) {
  *   has(c)    whether content frame c has arrived
  *   progress  arrived share of the file, 0..1
  *   whole     promise for the end of the download
- * onProgress runs after every chunk. `source` is a URL or the promise of a
- * fetch that is already under way.
+ * onProgress runs after every chunk. `response` is what fetch() returned.
  */
-export async function loadPack(source, onProgress = () => {}) {
-  const res = await (typeof source === 'string' ? fetch(source) : source);
+export async function loadPack(response, onProgress = () => {}) {
+  const res = await response;
   if (!res.ok) throw new Error(`fetch ${res.url}: ${res.status} (run tools/web/pack_traces.py)`);
   const reader = res.body.getReader();
   let buf = new Uint8Array(1 << 18), got = 0, pack = null;

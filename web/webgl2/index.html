@@ -4,6 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MW2 waveform: WebGL2 trace player</title>
+<script>
+// Start the download before the modules arrive. URL option: ?data=../data/traces_f32.bin
+window.tracesResponse = fetch(new URLSearchParams(location.search).get('data') || '../data/traces.bin');
+window.tracesResponse.catch(() => {});           // reported by loadPack()
+</script>
+<link rel="modulepreload" href="pack.js">
+<link rel="modulepreload" href="renderer.js">
+<link rel="modulepreload" href="kernels.js">
+<link rel="modulepreload" href="strands.js">
+<link rel="modulepreload" href="tiles.js">
 <style>
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: #000; color: #9a9; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; }
@@ -40,7 +50,7 @@
 import { loadPack, decodeFrame, contentIndex } from './pack.js';
 import { TraceRenderer } from './renderer.js';
 
-// URL options: ?data=../data/traces_f32.bin&scale=4&frame=251&autoplay=0
+// URL options (and ?data=, above): ?scale=4&frame=251&autoplay=0
 const q = new URLSearchParams(location.search);
 const FPS = 60000 / 1001;
 const $ = (id) => document.getElementById(id);
@@ -130,8 +140,7 @@ addEventListener('keydown', (e) => {
 window.player = {
   renderer,
   ready: (async () => {
-    const url = q.get('data') || '../data/traces.bin';
-    pack = await loadPack(url, onProgress);
+    pack = await loadPack(window.tracesResponse, onProgress);
     if (shownC < 0) show(frame, true);
     await pack.whole;
     if (q.get('autoplay') === '1') setPlaying(true);
