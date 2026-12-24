@@ -13,9 +13,9 @@ import { pathToFileURL } from 'node:url';
 import { ROOT, serve, launch, openPlayer } from '../lib/player.mjs';
 
 // Sparse, typical and dense frames (0.13, 0.27 and 0.64 M samples at 960x540).
-const FRAMES = [21, 251, 345];
+export const FRAMES = [21, 251, 345];
 // More frames than the player caches, so each one is decoded again, as in playback.
-const CPU_FRAMES = [21, 61, 101, 141, 181, 221, 251, 301, 345, 381, 421, 461];
+export const CPU_FRAMES = [21, 61, 101, 141, 181, 221, 251, 301, 345, 381, 421, 461];
 export const CASES = [
   { name: 'frame 960x540', scale: 1, limit: 1.1, rounds: 10 },
   { name: 'frame 1080p', scale: 2, limit: 1.1, rounds: 8 },
@@ -32,7 +32,7 @@ export function baseCommit(ref = process.env.SPEED_BASE) {
 }
 
 /** Copy web/ of a commit to a temporary folder. */
-function exportWeb(commit) {
+export function exportWeb(commit) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speed-base-'));
   const tar = path.join(dir, 'web.tar');
   git('archive', '-o', tar, commit, 'web');
@@ -41,10 +41,10 @@ function exportWeb(commit) {
   return dir;
 }
 
-const median = (v) => { const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+export const median = (v) => { const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 /** One timing for each entry: ms for a frame, or for all CPU_FRAMES together. */
-function sample(page, cpu) {
+export function sample(page, cpu) {
   return page.evaluate(({ frames, cpu }) => {
     const { player } = window, gl = player.renderer.gl;
     const px = new Uint8Array(4);
