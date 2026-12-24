@@ -22,13 +22,18 @@ the history. The rest of `web/data/` is gitignored.
 On a push to `main`, `.github/workflows/deploy.yaml` publishes the player to
 GitHub Pages at <https://ekohilas.github.io/mw2-waveform/>. The workflows come
 from `static-website-template`; only `.github/actions/build` is specific to
-this repo. PR previews on surge.sh run only if a `SURGE_TOKEN` secret is set.
+this repo. It runs `tools/web/compact_pack.mjs` on the pack (see below). PR previews on surge.sh run only if a `SURGE_TOKEN` secret is set.
 
 Controls: play/pause (or Space), the scrub bar, the ← → keys to step one
 frame, a loop checkbox, and a resolution selector (960×540, 1920×1080,
 3840×2160). Output runs at 60000/1001 fps, and each content frame is held for
 two output frames, as in the video. A content frame is drawn once and the
 canvas is reused for its second output frame.
+
+The page requests the traces and the modules together and reads the pack as it
+arrives, so the first picture shows as soon as its own data is in. If playback
+or the scrub bar gets ahead of the download, the picture holds and the loading
+message returns. Playback goes on once two seconds are buffered.
 
 URL options: `?scale=1|2|4`, `?frame=N` (output frame), `?autoplay=1`,
 `?data=../data/traces_f32.bin`, `?fp32=1` (full-float splat buffer),
@@ -39,7 +44,8 @@ The status line shows CPU time per content frame, plus GPU time where the
 browser has `EXT_disjoint_timer_query_webgl2` (mostly desktop Chrome).
 
 Requirements: WebGL2 with `EXT_color_buffer_float`. Buffers for the padded
-canvas take up to about 18 MB at 960×540, 70 MB at 1080p and 280 MB at 4K.
+canvas take up to about 12 MB at 960×540, 47 MB at 1080p and 185 MB at 4K
+(estimated from the buffer formats).
 
 ## Pack format (`tools/web/pack_traces.py`)
 
@@ -54,8 +60,13 @@ The file is a header, a JSON index, then one blob per content frame:
 The index holds each frame's look (`sigma`, `A`, `soft_sigma`, `offset`,
 `haze_rgb`). The pack is 34.2 MB, or 26.9 MB with gzip -9; the f32 pack is
 76.6 MB. `python -m http.server` sends neither compressed, so a real host
-should serve them with gzip or Brotli. Deltas or entropy coding of x (about
-one vertex per column) would shrink the pack further. That hasn't been done.
+should serve them with gzip or Brotli.
+
+The deployed pack is a lossless rewrite by `tools/web/compact_pack.mjs`, made
+to gzip better: x and y hold differences between vertices, and x, y and haze
+are split into low and high bytes. GitHub Pages' gzip then sends about 21.6 MB
+instead of 26.8 MB (measured with zlib level 6). `"delta": true` in the index
+marks it, and the player reads both forms. The committed pack is the plain one.
 
 ## Rendering (`web/webgl2/renderer.js`)
 
@@ -97,9 +108,16 @@ geometry and the FFT's wrap-around periods are the same as in Python.
    Python rounds.
 
 **Only lit tiles are drawn (`tiles.js`).** Most of the frame is black. The CPU
-marks the 16-trace-px tiles each layer's segments touch, grows them by the
-kernel radius, and the soft and sharp passes draw just those. Skipped tiles
-stay at the cleared zero, which is what the blur would have produced.
+marks the 8-trace-px tiles each layer's segments touch, grows them by the
+kernel radius, and the soft and sharp passes draw just those, cut to the part
+of the padded canvas that reaches the picture. Skipped tiles stay at the
+cleared zero, which is what the blur would have produced. The wide glow's x
+pass skips rows without strands, and compose uses a shorter shader, without
+layers 0 and 1, where neither can reach.
+
+**Two channels.** The fitted looks tie `σ[1] = σ[2]`, so the soft and sharp
+blurs run two kernels and use RG16F buffers. A look with three different σ_k
+falls back to RGBA16F.
 
 **Kernel taps match the FFT.** Python multiplies the spectrum by
 `exp(−2π² S² f²)`. That filter is separable, so each 1-D kernel is the
@@ -139,6 +157,10 @@ Default quantised pack (`traces.bin`), same frames:
 Every 12th output frame (45 in all) was also compared at 960×540 with the
 player before it was optimised: at most 1 level apart.
 
+The later round of optimisations (tiles, crop, RG16F, streaming, compact pack)
+left the canvas bytes the same as before it: SHA-256 of all 270 content frames
+at 960×540 and 1080p and of 10 at 4K, on SwiftShader.
+
 Not checked against Python: the other 535 output frames. Pixel accuracy
 was not checked on a real GPU. Every number
 here comes from SwiftShader, so a driver's own float rounding could differ
@@ -157,18 +179,30 @@ real GPU. Time per content frame, synced by a 1-px readback (`--time`, best of
 | 1080p | 21 / 251 / 421 | 2489 / 2375 / 2432 ms | 802 / 493 / 735 ms | 3.1–4.8× |
 | 4K | 21 / 421 | 5039 / 10341 ms | 1729 / 1673 ms | 2.9–6.2× |
 
-CPU preparation and upload take 3–5 ms of that. Timings here vary between runs
+A second round, measured the same way against the version it started from
+(lower of two runs; machine load differs from the table above):
+
+| scale | frame | before | after | |
+|---|---|---|---|---|
+| 1080p | 21 / 251 / 421 | 448 / 327 / 550 ms | 197 / 275 / 406 ms | 1.2–2.3× |
+| 4K | 21 / 251 / 421 | 988 / 810 / 1275 ms | 598 / 637 / 1028 ms | 1.2–1.7× |
+
+Loading over a simulated 50 Mbit/s, 40 ms link, gzipped: the first picture
+went from 5.6 s to about 0.25 s, and the full download from 5.6 s to 4.1 s.
+
+CPU preparation and upload take 3–5 ms of each frame. Timings here vary between runs
 by tens of percent.
 
-Per pass at frame 421 on SwiftShader, 1080p / 4K: splat 260 / 582 ms, sharp
-strands 125 / 475, compose 65 / 316, soft strands 233 / 245, wide glow
-10 / 22.
+Per pass at frame 421 on SwiftShader after the second round, 1080p / 4K: splat
+224 / 436 ms, sharp strands 66 / 219, compose 54 / 181, soft strands 137 / 117,
+wide glow 7 / 19.
 
 **On a real GPU** (Apple M5, macOS 27.3, Chrome 159), GPU time per content frame
 during playback, five readings each: median 13.2 ms at 1080p (highest 16.1)
 and 14.8 ms at 4K (highest 18.0), with steady 60 fps page updates. The budget
-is 33 ms per content frame (29.97 fps). The version before the optimisation
-was not measured there, so the speed-up on a real GPU is unknown.
+is 33 ms per content frame (29.97 fps). That was before the second round, which
+has not been measured on a real GPU. The version before the first round was not
+measured there either.
 
 ## Known gaps
 

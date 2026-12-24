@@ -107,7 +107,7 @@ Calibration baselines:
 | `tools/trace/` | inverse-rendering fitter, torch metrics (validated against the scorer), pipeline check |
 | `tools/analysis/`, `tools/audio/` | measurement scripts behind `docs/analysis.md` and `docs/audio.md` |
 | `tools/score.py`, `tools/extract_ref.sh` | scorer and reference extraction |
-| `web/webgl2/`, `tools/web/` | WebGL2 trace player; trace packer, headless check and comparison scripts |
+| `web/webgl2/`, `tools/web/` | WebGL2 trace player; trace packer, deploy-time compactor, headless check and comparison scripts |
 
 ## Known issues
 - Frame 251 (and possibly others) has a small magenta speck on the tallest
