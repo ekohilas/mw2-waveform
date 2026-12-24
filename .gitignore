@@ -16,3 +16,4 @@ __pycache__/
 web/data/*
 !web/data/traces.bin
 node_modules/
+tests/look/results/
