@@ -19,8 +19,11 @@ python3 tools/web/pack_traces.py --float32    # optional lossless pack -> web/da
 commit it only when `out/traces/` changes: each version adds about 34 MB to
 the history. The rest of `web/data/` is gitignored.
 
-On a push to `main`, `.github/workflows/deploy.yaml` publishes the player to
-GitHub Pages at <https://ekohilas.github.io/mw2-waveform/>. The workflows come
+On a push to `main`, `.github/workflows/deploy.yaml` publishes the story page
+(`web/index.html`) to GitHub Pages at <https://ekohilas.github.io/mw2-waveform/>,
+with the player at `webgl2/` below it. The story page draws its background with
+the same renderer: it starts at the scale that fits the screen (at most 1080p on
+touch devices) and halves it when frames come too slowly. The workflows come
 from `static-website-template`; only `.github/actions/build` is specific to
 this repo. It runs `tools/web/compact_pack.mjs` on the pack (see below). PR previews on surge.sh run only if a `SURGE_TOKEN` secret is set.
 
