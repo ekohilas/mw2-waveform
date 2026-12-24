@@ -15,6 +15,7 @@
   button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #6c6; outline-offset: 1px; }
   #scrub { flex: 1; min-width: 200px; accent-color: #5c5; }
   #stats { color: #686; white-space: nowrap; }
+  #msg[hidden] { display: none; }
   #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: #8a8; text-align: center; padding: 2em; }
 </style>
 </head>
@@ -53,7 +54,7 @@ if (q.get('soft')) renderer.softMin = +q.get('soft');
 if (q.get('eps')) renderer.tailEps = +q.get('eps');
 
 let pack = null, frame = +(q.get('frame') || 0), playing = false, shownC = -1;
-let t0 = 0, f0 = 0;
+let t0 = 0, f0 = 0, waiting = true;
 const decoded = new Map();
 
 function getFrame(c) {
@@ -71,6 +72,9 @@ function show(i, force = false) {
   $('scrub').value = i;
   $('frame').textContent = `${i} / 539  (${(12 + i / FPS).toFixed(2)} s)`;
   const c = contentIndex(i);
+  waiting = !pack || !pack.has(c);
+  msg.hidden = !waiting;
+  if (waiting) return null;                      // drawn by onProgress once it has arrived
   if (c === shownC && !force) return null;       // content frames are held 2 output frames
   const st = renderer.render(getFrame(c));
   shownC = c;
@@ -78,13 +82,27 @@ function show(i, force = false) {
   return st;
 }
 
+// A frame can play once it and the next two seconds have arrived.
+const buffered = (i) => pack && pack.has(contentIndex(Math.min(539, i + 120)));
+
+function onProgress(p) {
+  pack = p;
+  msg.textContent = `loading traces… ${Math.round(p.progress * 100)}%`;
+  if (waiting && !playing) show(frame, true);
+}
+
 function tick(now) {
   if (!playing) return;
+  if (waiting && !buffered(frame)) {             // hold the clock while the download catches up
+    t0 = now; f0 = frame;
+    requestAnimationFrame(tick);
+    return;
+  }
   let i = f0 + Math.floor((now - t0) / 1000 * FPS);
   if (i > 539) {
     if ($('loop').checked) { t0 = now; f0 = 0; i = 0; } else { setPlaying(false); i = 539; }
   }
-  if (i !== frame || shownC < 0) show(i);
+  if (i !== frame || waiting) show(i);
   requestAnimationFrame(tick);
 }
 
@@ -113,12 +131,12 @@ window.player = {
   renderer,
   ready: (async () => {
     const url = q.get('data') || '../data/traces.bin';
-    pack = await loadPack(url, (f) => { msg.textContent = `loading traces… ${Math.round(f * 100)}%`; });
-    msg.remove();
-    show(frame, true);
+    pack = await loadPack(url, onProgress);
+    if (shownC < 0) show(frame, true);
+    await pack.whole;
     if (q.get('autoplay') === '1') setPlaying(true);
     return pack.meta.dtype;
-  })().catch((e) => { msg.textContent = String(e.message || e); throw e; }),
+  })().catch((e) => { msg.textContent = String(e.message || e); msg.hidden = false; throw e; }),
   setScale(s) { renderer.setScale(s); shownC = -1; },
   renderOutputFrame(i) { const st = show(i, true); return st; },
   timeFrames(list, reps = 3) {
