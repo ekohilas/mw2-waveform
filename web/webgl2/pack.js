@@ -71,6 +71,18 @@ export function parsePack(buf) {
   return { meta, buf, base, byC, size };
 }
 
+/** n u16 values; in a compact pack (tools/web/compact_pack.mjs) they are split
+ *  into low and high bytes, and x and y hold differences. */
+function readU16(pack, off, n, delta) {
+  if (!pack.meta.delta) return new Uint16Array(pack.buf, pack.base + off, n);
+  const p = new Uint8Array(pack.buf, pack.base + off, 2 * n), v = new Uint16Array(n);
+  for (let i = 0, prev = 0; i < n; i++) {
+    v[i] = prev + (p[i] | p[n + i] << 8);        // wraps at 2^16
+    if (delta) prev = v[i];
+  }
+  return v;
+}
+
 // Decoded strand arrays (Float32Array x, y, b, u; Uint32Array lens) and haze.
 export function decodeFrame(pack, c) {
   const { meta, buf, base } = pack;
@@ -87,7 +99,7 @@ export function decodeFrame(pack, c) {
     u = new Float32Array(buf, base + o.u, n);
     haze = new Float32Array(buf, base + o.haze, gh * gw);
   } else {
-    const qx = new Uint16Array(buf, base + o.x, n), qy = new Uint16Array(buf, base + o.y, n);
+    const qx = readU16(pack, o.x, n, true), qy = readU16(pack, o.y, n, true);
     const qb = new Uint16Array(buf, base + o.b, n), qu = new Uint8Array(buf, base + o.u, n);
     x = new Float32Array(n); y = new Float32Array(n); b = new Float32Array(n); u = new Float32Array(n);
     const is = 1 / meta.q_scale, off = meta.q_off, bs = meta.b_max / 65535;
@@ -97,7 +109,7 @@ export function decodeFrame(pack, c) {
       b[i] = qb[i] * bs;
       u[i] = qu[i] * (2 / 255);
     }
-    const qh = new Uint16Array(buf, base + o.haze, gh * gw);
+    const qh = readU16(pack, o.haze, gh * gw, false);
     haze = new Float32Array(gh * gw);
     for (let i = 0; i < qh.length; i++) haze[i] = halfToFloat(qh[i]);
   }
