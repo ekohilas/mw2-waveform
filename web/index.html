@@ -117,7 +117,7 @@ import { stageFrame, cropFrame } from './stages.js';
 const FPS = 60000 / 1001, LAST = 539;
 const FIRST = 60;                                // frames to download before playing starts
 const GAP = 0.8;                                 // brightness of the waveform between two texts, where the stage changes
-const SLOW_MS = 20;                              // draw smaller when ticks take longer than this on average,
+const SLOW_MS = 20, VERY_SLOW_MS = 28;           // draw smaller when ticks take longer than this on average, twice in a row or once,
 const SAMPLE_MS = 700, WARM_UP = 5;              // measured over this long, after this many ticks at a new size
 const $ = (id) => document.getElementById(id);
 let canvas = $('c');
@@ -193,7 +193,7 @@ async function start() {
   const settled = {};                            // parts that a smaller size doesn't speed up
   let part = 'whole', first = null;              // first: { scale, ms } when it was first too slow
   let scale = 0, width = 0, pack = null, playing = !calm, queued = false;
-  let frame = 0, shown = '', last = 0, clock = 0, direction = 1, ticks = -WARM_UP, spent = 0;
+  let frame = 0, shown = '', last = 0, clock = 0, direction = 1, ticks = -WARM_UP, spent = 0, slow = 0;
 
   const has = (i) => pack && pack.has(contentIndex(Math.min(LAST, i)));
   function show() {
@@ -205,7 +205,7 @@ async function start() {
     if (s !== scale || w !== width) {
       renderer.setScale(scale = s, width = w);
       canvas.style.width = `${w / 9.6}%`;
-      if (p !== part) first = null;
+      if (p !== part) { first = null; slow = 0; }
       part = p;
       restartTiming();
     }
@@ -216,7 +216,9 @@ async function start() {
   const restartTiming = () => { ticks = -WARM_UP; spent = 0; };
   /** Draw smaller while ticks are slow. */
   function adjust(ms) {
-    if (ms <= SLOW_MS || settled[part]) return;
+    slow = ms > SLOW_MS ? slow + 1 : 0;
+    if (settled[part] || !slow || (slow < 2 && ms <= VERY_SLOW_MS)) return;   // one hiccup isn't a slow phone
+    slow = 0;
     first ??= { scale, ms };
     if (scale > 1) most[part] = scale - 1;
     else if (first.scale > 1 && ms > 0.8 * first.ms) {
