@@ -248,15 +248,15 @@ page still uses it. Four rules keep this smooth:
 - `preserveDrawingBuffer` is off, so that the browser needn't keep a copy. Read
   the canvas in the same task that drew it.
 
-Scrolling through the page once on fast internet, live site and this version in one
-session (`docs/phone-tests.md`):
+Scrolling through the page on fast internet (`docs/phone-tests.md`), the live site
+once and this version three times, over two sessions:
 
 | | before | after |
 |---|---|---|
 | opening at 1080p, at rest | 56–59 fps | 60 fps |
-| close-up at 1600×2160 | 41–59 fps | 59–60 fps |
-| longest gap at the first zoom | 79 ms | 21 ms |
-| longest gap in the rest of the scroll | 45 ms | 33 ms |
+| close-up at 1600×2160 | 41–59 fps | 58–60 fps |
+| longest gap at the first zoom | 79 ms | 21–32 ms |
+| longest gap in the rest of the scroll | 45 ms | 34 ms |
 
 ## Known gaps
 
