@@ -30,6 +30,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Reads the original clip.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:look
       # Reference, actual and difference, side by side, for every picture that changed.

@@ -43,7 +43,8 @@ export function assertSame(name, actual, expected) {
   throw new Error(`${name} looks different: ${describe(r)}.\nReference, actual and difference x 16, side by side: ${path.relative(process.cwd(), file)}`);
 }
 
-function sideBySide(actual, expected) {
+/** expected | actual | difference x gain */
+export function sideBySide(actual, expected, gain = 16) {
   const { width, height } = expected, row = width * 3;
   const data = Buffer.alloc(row * 3 * height);
   for (let y = 0; y < height; y++) {
@@ -51,7 +52,7 @@ function sideBySide(actual, expected) {
     expected.data.copy(data, o, y * row, (y + 1) * row);
     actual.data.copy(data, o + row, y * row, (y + 1) * row);
     for (let i = 0; i < row; i++) {
-      data[o + 2 * row + i] = Math.min(255, 16 * Math.abs(actual.data[y * row + i] - expected.data[y * row + i]));
+      data[o + 2 * row + i] = Math.min(255, gain * Math.abs(actual.data[y * row + i] - expected.data[y * row + i]));
     }
   }
   return { width: width * 3, height, data };

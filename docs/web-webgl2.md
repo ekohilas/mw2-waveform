@@ -209,12 +209,10 @@ measured there either.
 
 ## Known gaps
 
-- **Fidelity is against the Python renderer, not the trailer.** The player
-  has not been scored against `ref/` (not available here). It should match
-  the trailer as well as the uncompressed Python render does: fit fine SSIM
-  0.984 over the clip, slightly above `out/traces.mp4`, because there is no
-  codec and no YUV level shift (`Mp4Writer(compensate=True)` existed only
-  to undo that shift). Canvas output is raw RGB.
+- **The pictures above are compared with the Python renderer, not the
+  trailer.** Against the trailer the player scores 0.9825 at 960×540 (mean of
+  fine SSIM 0.982, blurred SSIM 0.999, colour 0.962 and energy 0.988; see
+  `docs/look-tests.md`), about the same as `out/traces.mp4`.
 - **Colour management.** The browser shows the canvas as sRGB. The Python
   PNGs are untagged RGB, so they should look the same, but this wasn't
   checked on a colour-managed display.
