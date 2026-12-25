@@ -19,7 +19,7 @@
 // Layer 2 is one blur for all k: soft_sigma[1] is much wider than the sigma_k
 // that follow it, so their average width stands in for them.
 
-import { TAIL_EPS, gaussTaps, kernelTaps, tapRadius, goodSize } from './kernels.js';
+import { TAIL_EPS, kernelTaps, wrapTaps, tapRadius, goodSize } from './kernels.js';
 import { buildSegments, TEX_W, IDX_STEP } from './strands.js';
 import { layerTiles, dilate, tileRects } from './tiles.js';
 
@@ -519,7 +519,7 @@ export class TraceRenderer {
     while (D < MAX_BIN * s && S1 / (D * 2) >= this.softMin) D *= 2;
     const low = this._low('wide', D, gl.R32F), lowT = this._low('wideT', D, gl.R32F);
     const SL = binned(S1, D);
-    const wideH = [gaussTaps(SL, low.w, tapRadius(SL))], wideV = [gaussTaps(SL, low.h, tapRadius(SL))];
+    const wideH = [wrapTaps(SL, low.w)], wideV = [wrapTaps(SL, low.h)];
     const ofsY = (s - 1) / 2 + this.pad, ofsX = ofsY - this.x0;
     // tiles each pass has to draw
     const tl = this.tile, nc = this.cols, nr = this.rows;
