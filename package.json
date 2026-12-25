@@ -3,6 +3,7 @@
   "private": true,
   "description": "Test tooling only: the player in web/ has no dependencies and no build step.",
   "scripts": {
+    "still": "node tools/web/make_still.mjs",
     "test:look": "node --test --test-concurrency=1 --test-reporter=spec \"tests/look/*.test.mjs\"",
     "test:look:update": "node tests/look/update.mjs",
     "test:speed": "node --test --test-concurrency=1 --test-reporter=spec \"tests/speed/*.test.mjs\"",

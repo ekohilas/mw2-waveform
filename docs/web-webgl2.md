@@ -22,8 +22,13 @@ the history. The rest of `web/data/` is gitignored.
 On a push to `main`, `.github/workflows/deploy.yaml` publishes the story page
 (`web/index.html`) to GitHub Pages at <https://ekohilas.github.io/mw2-waveform/>,
 with the player at `webgl2/` below it. The story page draws its background with
-the same renderer, at the scale that fits the screen and zoom (at most 1080p on
-touch devices), halved when frames come too slowly. `web/stages.js` changes the
+the same renderer, at the scale (1 to 4) that fits the screen and zoom, one step
+lower each time frames come too slowly. A phone held upright opens on the whole
+picture, at most in 1080p, and zooms in as the reader scrolls. From there only the
+slice on screen is drawn (`setScale(s, width)`), which leaves room for 4K:
+1440×2160 instead of 3840×2160. While the traces load, and without WebGL2, the page
+shows `web/poster.jpg`, the first frame. `npm run still` writes it again; do that
+when the traces or the renderer change. `web/stages.js` changes the
 decoded frame to show a stage of the re-creation (bare strands, light);
 the `data-` attributes on the page's sections say which stage each one shows. It
 also drops the strand parts that are off screen or black: a phone held upright
