@@ -2,7 +2,8 @@
 //   node tests/phone/measure.mjs --check              # account and phones only
 //   node tests/phone/measure.mjs --device "iPhone 15" --ios 26 story=URL ...
 // story=URL scrolls through a story page; still=URL watches it from the top;
-// parts=URL runs phonetest.html.
+// parts=URL runs phonetest.html. For story: --rest 20 stays at the top first,
+// --passes 1 scrolls once.
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { plan, iphones, withPhone } from './browserstack.mjs';
@@ -11,6 +12,7 @@ import { measureStill, measureStory, until } from './story.mjs';
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { check: { type: 'boolean' }, device: { type: 'string', default: 'iPhone 15' }, ios: { type: 'string', default: '26' }, network: { type: 'string' },
+    rest: { type: 'string', default: '0' }, passes: { type: 'string', default: '2' },
     out: { type: 'string' } },
 });
 const say = (s) => {
@@ -49,7 +51,8 @@ await withPhone({ ...phone, network: values.network }, 'speed', async (session) 
         results.push({ url, ...r });
         say(`${table(r.rows[0], r.rows.slice(1))}\n\n${r.status}\n\n\`\`\`\n${r.more}\n\`\`\`\n`);
       } else {
-        const { passes, changes, lost } = await (kind === 'still' ? measureStill : measureStory)(session, url);
+        const { passes, changes, lost } = await (kind === 'still' ? measureStill : measureStory)(session, url,
+          kind === 'still' ? {} : { rest: +values.rest, passes: +values.passes });
         results.push({ url, passes, changes, lost });
         say(table(['Pass', 'Part of page', 'pictures/s', 'fps', 'worst ms', 'script ms', 'canvas', 'download done'],
           passes.flatMap((rows, n) => rows.map((r, i) => [n + 1, `${i + 1} of ${rows.length}`, r.pictures.toFixed(1),

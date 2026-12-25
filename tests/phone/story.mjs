@@ -87,12 +87,17 @@ export async function measureStill({ go, run }, url, { parts = 12, seconds = 60 
   return { passes: [toRates(rows)], ...await events(run) };
 }
 
-/** Scroll through the page `passes` times. Rates are per second, times in ms. */
-export async function measureStory({ go, run }, url, { passes = 2, parts = 16, seconds = 24 } = {}) {
+/** Stay at the top for `rest` seconds, reported as the first pass, then scroll
+ *  through the page `passes` times. Rates are per second, times in ms. */
+export async function measureStory({ go, run }, url, { rest = 0, passes = 2, parts = 16, seconds = 24 } = {}) {
   await go(url);
   await run(watch);
   await until(run, () => window.speedWatch.pictures > 0, 'Loading', 120);
   const out = [];
+  if (rest) {
+    await run(scrollThrough, Math.ceil(rest / 2), rest, true);
+    out.push(toRates(await until(run, result, 'Resting', rest * 3 + 20)));
+  }
   for (let p = 0; p < passes; p++) {
     await run(scrollThrough, parts, seconds);
     const rows = await until(run, result, 'Scrolling', seconds * 3 + 20);
