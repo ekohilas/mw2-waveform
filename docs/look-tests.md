@@ -38,13 +38,14 @@ score gets worse than the accepted one in
 `tests/look/reference/clip-likeness.json`. Better is always fine.
 
 The score is `score` of `tools/score.py`, ported to JavaScript in
-`tests/look/clip.mjs`: 1 is identical, and the average today is 0.9825. It may
+`tests/look/clip.mjs`: 1 is identical, and the average today is 0.9624 (0.9825 before
+`docs/smooth-lines.md`, whose traces copied the clip more closely but overfit). It may
 drop by 0.002 for any one drawing and by 0.0005 on average
 (`tests/look/likeness.mjs`).
 
 It is coarser than the pixel comparison, and it only sees changes for the
-worse. Dimming everything by 1 % or red by 5 % passes, because that brings the
-player slightly closer to the clip. The pixel comparison catches those.
+worse. With the older traces, dimming everything by 1 % or red by 5 % passed,
+because that brought the player slightly closer to the clip. The pixel comparison catches those.
 
 ## When a test fails
 
