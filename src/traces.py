@@ -76,7 +76,7 @@ def look_tensors(look: dict, device) -> dict:
 
 
 TINT_CELL = 4                     # trace px per cell of the tint grid
-TINT_MAX = 2.0                    # largest tint, in factors of two
+TINT_MAX = 1.25                   # largest tint, in factors of two
 
 
 def upsample(grid, size):

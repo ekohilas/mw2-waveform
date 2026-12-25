@@ -43,16 +43,16 @@ TINT_CELL = T.TINT_CELL
 TINT_MAX = T.TINT_MAX
 TINT_STEPS = 4      # levels saved per factor of two
 COLOUR_ITERS = 40
-# (most new wisps, least gain, light a wisp must beat per px, px erased around it, iterations)
-ROUNDS = ((14, 0.05, 0.0015, 1, 30), (18, 0.04, 0.001, 1, 40))
-# wisps are gentle curves, and starting one costs little (kappa): one path finds many
-PATHS = {"lam": 0.0005, "kappa": 0.04, "max_jump": 10, "min_len": 14}
+# (most paths, least gain of a path, light a path must beat per px, px erased around it,
+# largest jump in y per px of x, iterations): first gaps in steep lines, then gentle curves
+ROUNDS = ((10, 0.1, 0.002, 1, 45, 30), (22, 0.04, 0.001, 1, 10, 40))
+PATHS = {"lam": 0.0005, "kappa": 0.04, "min_len": 6}     # starting a wisp costs little (kappa): one path finds many
 WISP_PRICE = 1e-4   # price of light, lower than smooth.py's, which removes the faintest lines
 WISP_L1 = 5e-5      # the same, while looking for them
-WISP_KNOT = 10.0    # px of line per control point
-WISP_SEEN = 5       # smallest change of brightness a wisp must make, of 255 levels
+WISP_KNOT = 20.0    # px of line per control point
+WISP_SEEN = 6       # smallest change of brightness a wisp must make, of 255 levels
 LAST_ITERS = 15
-WISP_MIN = 16       # shortest wisp, px
+WISP_MIN = 24       # shortest wisp, px
 
 
 class Finish(S.Smooth):
@@ -106,7 +106,7 @@ class Finish(S.Smooth):
             L = L + 4 * ((out - ref).abs().sum(0) / 255 * lit).sum() / n
             t, h = self.tint, F.softplus(self.haze)
             grid = lambda a: (a[:, 1:] - a[:, :-1]).abs().sum() + (a[:, :, 1:] - a[:, :, :-1]).abs().sum()
-            L = L + (4e-6 * grid(t) + 2e-6 * t.abs().sum()) * TINT_CELL ** 2 / 16 * 1e5 / n
+            L = L + (6e-6 * grid(t) + 3e-6 * t.abs().sum()) * TINT_CELL ** 2 / 16 * 1e5 / n
             L = L + 1e-4 * grid(h)
             if "y" in P:
                 L = L + WISP_PRICE * F.softplus(P["beta"]).sum() * self.knot / T.TW
@@ -150,8 +150,8 @@ class Finish(S.Smooth):
 
     def fit(self):
         self.refine(COLOUR_ITERS)
-        for mx, gain, tau, er, it in ROUNDS:
-            self.add(mx, gain, tau, er, **PATHS)
+        for mx, gain, tau, er, jump, it in ROUNDS:
+            self.add(mx, gain, tau, er, max_jump=jump, **PATHS)
             self.refine(it)
             self.cut_unseen()
         self.refine(LAST_ITERS)
