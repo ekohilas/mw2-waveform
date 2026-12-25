@@ -117,7 +117,7 @@ import { stageFrame, cropFrame } from './stages.js';
 const FPS = 60000 / 1001, LAST = 539;
 const FIRST = 60;                                // frames to download before playing starts
 const GAP = 0.8;                                 // brightness of the waveform between two texts, where the stage changes
-const SLOW_MS = 20, VERY_SLOW_MS = 28;           // draw smaller when ticks take longer than this on average, twice in a row or once,
+const SLOW_MS = 24, VERY_SLOW_MS = 32;           // draw smaller when ticks take longer than this on average, twice in a row or once,
 const SAMPLE_MS = 700, WARM_UP = 5;              // measured over this long, after this many ticks at a new size
 const $ = (id) => document.getElementById(id);
 let canvas = $('c');
