@@ -44,7 +44,7 @@ the log and in the run's summary.
 |---|---|
 | `story=URL` | scrolls through the story page |
 | `still=URL` | watches it for 60 s from its first picture, without scrolling |
-| `look=URL` | photographs it at the places in `at`; the pictures are in the run's `phone-pictures` artifact |
+| `look=URL` | photographs it at the places in `at`; the pictures are in the run's `phone-pictures` artifact, and small grey copies in the log |
 
 It needs the repository secrets `BROWSERSTACK_USERNAME` and
 `BROWSERSTACK_ACCESS_KEY`, which only workflow runs can read.

@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { plan, iphones, withPhone } from './browserstack.mjs';
+import { thumb } from './thumb.mjs';
 import { lookAt, measureStill, measureStory } from './story.mjs';
 
 // The phone to be fast on, then its closest match: the same chip, and a
@@ -49,6 +50,8 @@ if (!values.check) await withPhone({ ...phone, network: values.network }, 'speed
           fs.mkdirSync('tests/phone/results', { recursive: true });
           fs.writeFileSync(`tests/phone/results/${i + 1}-at-${at}.png`, png);
           say(`- ${i + 1}, ${Math.round(at * 100)} % down: ${state}`);
+          // For whoever can read the log but not fetch the artifact.
+          console.log(`  small: data:image/png;base64,${thumb(png, 195).toString('base64')}`);
         }
         continue;
       }
