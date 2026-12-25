@@ -1,0 +1,63 @@
+// Speed of the published pages on a real iPhone. See docs/phone-tests.md.
+//   node tests/phone/measure.mjs --check              # account and phones only
+//   node tests/phone/measure.mjs --device "iPhone 15" story=URL parts=URL ...
+// story=URL scrolls through a story page; parts=URL runs phonetest.html.
+import fs from 'node:fs';
+import { parseArgs } from 'node:util';
+import { plan, iphones, withPhone } from './browserstack.mjs';
+import { measureStory, until } from './story.mjs';
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { check: { type: 'boolean' }, device: { type: 'string', default: 'iPhone 15' }, out: { type: 'string' } },
+});
+const say = (s) => {
+  console.log(s);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, s + '\n');
+};
+const table = (head, rows) => [head, head.map(() => '---'), ...rows].map((r) => `| ${r.join(' | ')} |`).join('\n');
+
+const p = await plan();
+say(`Plan: ${p.name}, ${p.parallel} phones at once, ${p.running} running now.\n`);
+const phones = await iphones();
+if (values.check) {
+  say(table(['iPhone', 'iOS'], phones.map((d) => [d.device, d.os_version])));
+  process.exit();
+}
+const phone = phones.find((d) => d.device === values.device);
+if (!phone) throw new Error(`No ${values.device}. On offer: ${[...new Set(phones.map((d) => d.device))].join(', ')}`);
+
+const results = [];
+await withPhone(phone, 'speed', async (session) => {
+  say(`## ${phone.device}, iOS ${phone.os_version}\n`);
+  for (const arg of positionals) {
+    const [, kind, url] = arg.match(/^(story|parts)=(.+)$/) || [];
+    if (!kind) throw new Error(`Expected story=URL or parts=URL, not ${arg}`);
+    say(`### ${url}\n`);
+    try {
+      if (kind === 'parts') {
+        await session.go(url);
+        const r = await until(session.run, () => {
+          const status = document.getElementById('status').textContent;
+          return /screenshot/.test(status) && {
+            status, more: document.getElementById('more').textContent,
+            rows: [...document.querySelectorAll('tr')].map((tr) => [...tr.children].map((c) => c.textContent)),
+          };
+        }, 'The speed test page', 180);
+        results.push({ url, ...r });
+        say(`${table(r.rows[0], r.rows.slice(1))}\n\n${r.status}\n\n\`\`\`\n${r.more}\n\`\`\`\n`);
+      } else {
+        const passes = await measureStory(session, url);
+        results.push({ url, passes });
+        say(table(['Pass', 'Part of page', 'pictures/s', 'fps', 'worst ms', 'script ms', 'width'],
+          passes.flatMap((rows, n) => rows.map((r, i) => [n + 1, `${i + 1} of ${rows.length}`, r.pictures.toFixed(1),
+            r.fps.toFixed(1), r.worst.toFixed(0), r.script.toFixed(1), r.width]))) + '\n');
+      }
+    } catch (e) {
+      // Keep what the other pages gave: phone time is scarce.
+      say(`Failed: ${e.message}\n`);
+      process.exitCode = 1;
+    }
+  }
+});
+if (values.out) fs.writeFileSync(values.out, JSON.stringify({ phone, results }, null, 1));

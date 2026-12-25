@@ -1,0 +1,33 @@
+name: phone
+
+on:
+  push:
+    branches:
+      - claude/project-thread-vv3zv7
+
+# Default to no permissions for safety and clarity.
+permissions: {}
+
+concurrency:
+  # One phone at a time: the BrowserStack plan is small.
+  group: phone
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    # Prevents a stuck phone from using up the plan.
+    timeout-minutes: 20
+    permissions:
+      # Permits actions/checkout.
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tests/phone/measure.mjs --check
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
