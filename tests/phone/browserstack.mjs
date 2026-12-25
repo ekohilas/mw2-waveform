@@ -40,7 +40,7 @@ export async function iphones() {
 }
 
 /** Open Safari on a phone, run fn({ go, run }), and always hand the phone back. */
-export async function withPhone({ device, os_version }, name, fn) {
+export async function withPhone({ device, os_version, network }, name, fn) {
   const { value } = await call(`${HUB}/session`, {
     method: 'POST',
     timeout: 300_000,
@@ -51,6 +51,7 @@ export async function withPhone({ device, os_version }, name, fn) {
         projectName: 'mw2-waveform', sessionName: name,
         // Recording the screen could slow down what is being measured.
         video: 'false', debug: 'false', networkLogs: 'false', consoleLogs: 'disable',
+        ...(network && { networkProfile: network }),
       },
     } } },
   });

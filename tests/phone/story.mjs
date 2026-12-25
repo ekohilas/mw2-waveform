@@ -33,6 +33,8 @@ function scrollThrough(parts, seconds) {
   const w = window.speedWatch;
   w.result = null;
   scrollTo(0, 0);
+  // An entry appears once a download has finished.
+  const loaded = () => performance.getEntriesByType('resource').some((e) => /traces\.bin/.test(e.name));
   const rows = [];
   let row = null, start = 0, last = 0;
   const step = (now) => {
@@ -42,7 +44,7 @@ function scrollThrough(parts, seconds) {
     last = now;
     const i = Math.floor(at * parts);
     if (i !== rows.length - 1 || at >= 1) {
-      if (row) { row.pictures = w.pictures - row.p0; row.script = w.script - row.s0; row.width = w.width; }
+      if (row) { row.pictures = w.pictures - row.p0; row.script = w.script - row.s0; row.width = w.width; row.loaded = loaded(); }
       if (at >= 1) { w.result = rows.map(({ p0, s0, ...r }) => r); return; }
       rows.push(row = { ticks: 0, ms: 0, worst: 0, p0: w.pictures, s0: w.script });
     }
@@ -56,14 +58,14 @@ function scrollThrough(parts, seconds) {
 export async function measureStory({ go, run }, url, { passes = 2, parts = 8, seconds = 24 } = {}) {
   await go(url);
   await run(watch);
-  await until(run, () => window.speedWatch.pictures > 2 && !document.getElementById('play').hidden, 'Loading', 120);
+  await until(run, () => window.speedWatch.pictures > 0, 'Loading', 120);
   const out = [];
   for (let p = 0; p < passes; p++) {
     await run(scrollThrough, parts, seconds);
     const rows = await until(run, () => window.speedWatch.result, 'Scrolling', seconds * 3 + 20);
     out.push(rows.map((r) => ({
       pictures: r.pictures / r.ms * 1000, fps: r.ticks / r.ms * 1000, worst: r.worst,
-      script: r.pictures ? r.script / r.pictures : 0, width: r.width,
+      script: r.pictures ? r.script / r.pictures : 0, width: r.width, loaded: r.loaded,
     })));
   }
   return out;

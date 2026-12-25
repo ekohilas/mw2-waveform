@@ -9,7 +9,8 @@ import { measureStory, until } from './story.mjs';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { check: { type: 'boolean' }, device: { type: 'string', default: 'iPhone 15' }, ios: { type: 'string', default: '26' }, out: { type: 'string' } },
+  options: { check: { type: 'boolean' }, device: { type: 'string', default: 'iPhone 15' }, ios: { type: 'string', default: '26' }, network: { type: 'string' },
+    out: { type: 'string' } },
 });
 const say = (s) => {
   console.log(s);
@@ -28,8 +29,8 @@ const phone = phones.find((d) => d.device === values.device && d.os_version === 
 if (!phone) throw new Error(`No ${values.device} with iOS ${values.ios}. On offer: ${phones.map((d) => `${d.device} (${d.os_version})`).join(', ')}`);
 
 const results = [];
-await withPhone(phone, 'speed', async (session) => {
-  say(`## ${phone.device}, iOS ${phone.os_version}\n`);
+await withPhone({ ...phone, network: values.network }, 'speed', async (session) => {
+  say(`## ${phone.device}, iOS ${phone.os_version}${values.network ? `, ${values.network}` : ''}\n`);
   for (const arg of positionals) {
     const [, kind, url] = arg.match(/^(story|parts)=(.+)$/) || [];
     if (!kind) throw new Error(`Expected story=URL or parts=URL, not ${arg}`);
@@ -49,9 +50,9 @@ await withPhone(phone, 'speed', async (session) => {
       } else {
         const passes = await measureStory(session, url);
         results.push({ url, passes });
-        say(table(['Pass', 'Part of page', 'pictures/s', 'fps', 'worst ms', 'script ms', 'width'],
+        say(table(['Pass', 'Part of page', 'pictures/s', 'fps', 'worst ms', 'script ms', 'width', 'download done'],
           passes.flatMap((rows, n) => rows.map((r, i) => [n + 1, `${i + 1} of ${rows.length}`, r.pictures.toFixed(1),
-            r.fps.toFixed(1), r.worst.toFixed(0), r.script.toFixed(1), r.width]))) + '\n');
+            r.fps.toFixed(1), r.worst.toFixed(0), r.script.toFixed(1), r.width, r.loaded ? 'yes' : 'no']))) + '\n');
       }
     } catch (e) {
       // Keep what the other pages gave: phone time is scarce.

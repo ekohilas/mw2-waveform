@@ -27,12 +27,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: |
+          for u in https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/ https://ekohilas.github.io/mw2-waveform/; do
+            curl -s --compressed -o /dev/null -D - -w 'bytes sent: %{size_download}, %{time_total} s\n' "${u}data/traces.bin" | grep -iE 'encoding|length|sent'
+          done
       - run: >-
-          node tests/phone/measure.mjs --device "iPhone 15" --ios 26
-          parts=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/webgl2/phonetest.html
+          node tests/phone/measure.mjs --device "iPhone 13" --ios 17
+          story=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/ story=https://ekohilas.github.io/mw2-waveform/
+        if: always()
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+      - run: >-
+          node tests/phone/measure.mjs --device "iPhone 15" --ios 26 --network 4g-lte-good
           story=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/
-          story=https://ekohilas.github.io/mw2-waveform/
-          story=https://ekohilas-mw2-waveform-preview-pr-12.surge.sh/
+        if: always()
         env:
           BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
           BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
