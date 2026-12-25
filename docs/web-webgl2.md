@@ -228,6 +228,36 @@ is 33 ms per content frame (29.97 fps). That was before the second round, which
 has not been measured on a real GPU. The version before the first round was not
 measured there either.
 
+**On an iPhone 12** (iOS 17, Safari), a picture takes 16–22 ms at 1600×2160 (the
+close-up on the story page) and 15–18 ms at 1080p, drawn back to back. A screen
+update lasts 17 ms, so a picture drawn in one go made that update late. No single
+pass stands out: leaving any one of them out saved at most 4 ms.
+
+So the story page draws each picture over two updates. A picture stays on screen
+for two anyway: in the second, `prepare()` does the first half of the next one
+(tables, splat, wide glow, soft strands), and when that one is due `present()` does
+the rest (sharp strands, haze, compose). `render()` does both at once, and the player
+page still uses it. Four rules keep this smooth:
+
+- `prepare()` never touches the canvas. A new size takes effect in `present()`,
+  because resizing a canvas clears it.
+- While playing, scrolling doesn't draw a picture again, unless the view has become
+  wider than the part drawn.
+- After the first picture, `warmUp()` has the browser build the blur shaders in
+  the background, before the first change of size needs them.
+- `preserveDrawingBuffer` is off, so that the browser needn't keep a copy. Read
+  the canvas in the same task that drew it.
+
+Scrolling through the page once on fast internet, live site and this version in one
+session (`docs/phone-tests.md`):
+
+| | before | after |
+|---|---|---|
+| opening at 1080p, at rest | 56–59 fps | 60 fps |
+| close-up at 1600×2160 | 41–59 fps | 59–60 fps |
+| longest gap at the first zoom | 79 ms | 21 ms |
+| longest gap in the rest of the scroll | 45 ms | 33 ms |
+
 ## Known gaps
 
 - **The pictures above are compared with the Python renderer, not the
