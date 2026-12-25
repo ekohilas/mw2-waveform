@@ -27,9 +27,12 @@ correlate at 0.86.
 * At the left edge, where nothing covers it, this formula with one amplitude per
   drawing and a second wave of about 150 px explains 93 % of the line's movement.
   With the amplitude taken from the sound and no second wave it explains 53 %.
-* What is left over is a vibration in place. It is pinned at the left edge and
-  strongest around x = 55 and x = 108, where it repeats about every 12 and 6
-  drawings. No formula was found for its size.
+* What is left over is a vibration in place, like a string held still at the left
+  edge: `g(t + x/24) − g(t − x/24)`, one curve `g` running in at 24 px a drawing
+  and back out. In the left 150 px the wave explains 62 % of the movement and the wave with
+  the vibration 92 %. On strips left out of the fit, the string explains about
+  65 % of what the wave leaves over. It fades out by about x = 400. `g` itself
+  has no formula: it is 600 fitted numbers (`tools/layers/line.json`).
 * The same wave, with the same phase, shows up under the busy middle: up to
   x = 960 there is more thin light on the predicted path than on any of ten
   wrong waves. Further right the difference is too small to call.
@@ -43,8 +46,9 @@ x = 640 within about 1 px in all 36 drawings measured, which is the middle of th
 It moves in even steps of 13.7 px, but **every fifth step is missing**. With that,
 the radius fits within 0.5 px; with a constant speed it is off by 3.9 px. No other
 layer tested skips like this. So the ring was probably rendered separately and sped up to 125 %
-when it was added (an inference). Its height dies away by a constant factor:
-`554 · exp(−steps / 14.6)`, r = 0.98.
+when it was added (an inference). Its height shrinks to nothing as a square:
+`(0.452 (213.2 − t))²` for the upper spikes and `(0.384 (215.2 − t))²` for the
+lower ones. Single spikes are up to about 20 % off that.
 
 ## Walking figure and its wake
 
@@ -97,4 +101,28 @@ python -m tools.layers.measure                             # about 10 s
 
 This corrects two points in `docs/analysis.md`: the spikes start at the exact middle
 (it says x = 478 of 960), and the wave does travel (its §3.3 says no scrolling).
-The player and its traces are unchanged.
+
+## In the player
+
+The player draws the left end of the travelling line (up to x = 173) and the ring
+(drawings 175 to 203) from these formulas. `tools/layers/formulas.py` cuts the traced
+strokes they replace out of the pack and puts the formulas' numbers in it;
+`web/webgl2/formulas.js` draws them. Everything else is still traced.
+
+It shows the rules at work, but it is not a better copy or a smaller download:
+
+| | traced | with formulas |
+|---|---|---|
+| likeness to the clip, average | 0.9707 | 0.9689 |
+| worst drawing (output frame 353, in the ring) | 0.9735 | 0.9369 |
+| download with gzip | 5.84 MB | 5.91 MB |
+
+The ring costs most of the likeness: the clip's lower spikes have a second, ragged stroke
+inside them, and each spike's height wobbles. The formula has neither. The download
+grows because cutting a stroke out of a longer strand leaves two strands to store.
+
+```
+python -m tools.layers.fit_line                 # fits the line again, about 5 s
+python tools/web/pack_traces.py                 # packs with the formulas
+python tools/web/pack_traces.py --traced        # packs without them
+```

@@ -85,6 +85,9 @@ a spline is stored point by point.
 - **Not done:** an entropy coder made for this data would save roughly another
   0.5 MB, at the cost of a slower and more complex reader.
 
+The base line and the ding's ring are drawn from formulas instead
+(`web/webgl2/formulas.js`, [layers.md](layers.md)). `--traced` packs their traces too.
+
 The layout is described at the top of `pack_traces.py`. `--float32` writes a pack
 of every vertex to compare with.
 
