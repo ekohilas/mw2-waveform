@@ -11,7 +11,7 @@ level when it reads the lossless pack.
 ```
 python3 -m http.server 8000                   # from the repo root
 # open http://localhost:8000/web/webgl2/
-python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (17 MB, numpy only)
+python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (21 MB, numpy only)
 python3 tools/web/pack_traces.py --float32    # optional lossless pack -> web/data/traces_f32.bin (37 MB)
 ```
 
@@ -70,14 +70,14 @@ The file is a header, a JSON index, then one blob per content frame:
 - **haze:** a 68×120 f16 grid.
 
 The index holds each frame's look (`sigma`, `A`, `soft_sigma`, `offset`,
-`haze_rgb`). The pack is 16.9 MB, or 13.1 MB with gzip -9; the f32 pack is
-37.1 MB. `python -m http.server` sends neither compressed, so a real host
+`contrast`, `haze_rgb`). The pack is 20.6 MB, or 16.5 MB gzipped; the f32 pack is
+about twice as large. `python -m http.server` sends neither compressed, so a real host
 should serve them with gzip or Brotli.
 
 The deployed pack is a lossless rewrite by `tools/web/compact_pack.mjs`, made
 to gzip better: x and y hold differences between vertices, and x, y and haze
-are split into low and high bytes. GitHub Pages' gzip then sends about 9.9 MB
-instead of 13.1 MB (measured with zlib level 6). `"delta": true` in the index
+are split into low and high bytes. GitHub Pages' gzip then sends about 12.5 MB
+instead of 16.5 MB (measured with zlib level 6). `"delta": true` in the index
 marks it, and the player reads both forms. The committed pack is the plain one.
 
 ## Rendering (`web/webgl2/renderer.js`)
@@ -98,28 +98,28 @@ geometry and the FFT's wrap-around periods are the same as in Python.
    The fragment weight is `(1 − |dx|)(1 − |dy|)`, which is exactly the
    bilinear splat, accumulated with additive float blending. The splat
    buffer's r, g and b channels hold width layers 0, 1 and 2.
-3. **Wide strokes (layer 2, `soft_sigma[1]`, 7 trace px).** The layer is
-   box-binned by D, a power of 2 with `S / D ≥ 3`. It is blurred on the
+3. **Wide strokes (layer 2, `soft_sigma[1]`, 4.2 trace px).** The layer is
+   box-binned by D, a power of 2 with `S / D ≥ 2`. It is blurred on the
    binned grid with a periodic kernel, then bilinearly upsampled. The bin and
    upsample variances (D²/12 + D²/6) are subtracted from the kernel. Python
    also applies the line kernels `σ_k` after this blur. Here their average
    variance, weighted by light, is added to this one, and the colour is a gain,
    `Σ_k A_kc n_k`. Only tiles that the blur can reach are drawn.
-4. **Soft strands (layer 1, `soft_sigma[0]`, 2.1 trace px).** Python
+4. **Soft strands (layer 1, `soft_sigma[0]`, 1.3 trace px).** Python
    blurs this layer by `soft_sigma[0]`, then by each line kernel σ_k. Two
    Gaussians in a row are one Gaussian, so a single pass per axis blurs it by
    `hypot(soft_sigma[0], σ_k)`, one channel per k. While the blur stays at
-   least 3 bins wide, the layer is binned like the wide glow (mostly 2×2 at
+   least 2 bins wide, the layer is binned like the wide glow (mostly 2×2 at
    4K, never at 960×540).
 5. **Sharp strands (layer 0).** Blurred by the three σ_k at full resolution,
-   except at 4K: there the wide one (2.2 trace px) is blurred in layer 1's 2×2
+   except at 4K: there the wide one (1.3 trace px) is blurred in layer 1's 2×2
    bins and added to that layer, which saves almost half of all blur reads.
    Equal σ_k, true for every fitted look (`σ[1] = σ[2]`), share one kernel.
 6. **Compose.** Crop the pad. Then `E = Σ_k A_kc n_k (sharp_k + soft_k +
    wide) + haze_rgb · haze`, with `n_k = √(2π) s · σ_k s`, the peak
    normalisation. The haze is upsampled with PyTorch's bicubic (A = −0.75,
    `align_corners` false, clamped edges, then clamped ≥ 0), x axis in its own
-   small pass and y axis here. Then `255 · (1 − e^−E − offset)`, rounded as
+   small pass and y axis here. Then `255 · (1 − exp(−E^contrast) − offset)`, rounded as
    Python rounds.
 
 **Only lit tiles are drawn (`tiles.js`).** Most of the frame is black. The CPU
@@ -140,9 +140,9 @@ inverse DFT of that spectrum (`kernels.js`), not a sampled Gaussian. Below
 about 1.5 px the spectrum is not band-limited, and the kernel rings with a
 `(−1)ⁿ/n²` tail. A tail cut at 4.5σ loses about 0.3 % of the mass per axis.
 The first version made lines about 0.6 % darker this way, which cost about
-0.005 of colour and energy against Python. The tail is now cut below 3e-4 and
+0.005 of colour and energy against Python. The tail is now cut below 1e-3 and
 the rest rescaled to unit sum, which keeps the brightness with about a third
-of the taps (radius 14 instead of 44 for σ = 0.6 px).
+of the taps or fewer.
 
 ## Fidelity vs `src/traces.py`
 
@@ -171,7 +171,9 @@ Default quantised pack (`traces.bin`), same frames:
 
 These two tables are for the traces before `docs/smooth-lines.md`. With the smooth
 lines and `traces.bin`, the same five frames differ by at most 3, 3 and 5 levels at
-960×540, 1080p and 4K (mean ≤ 0.022), with fine SSIM ≥ 0.9996.
+960×540, 1080p and 4K (mean ≤ 0.022), with fine SSIM ≥ 0.9996. With the sharper lines the
+player bins its wide blurs more coarsely, to stay fast: at most 9, 11 and 11 levels, on single
+pixels, and 0.2, 0.3 and 0.5 levels on average over the lit pixels.
 
 Every 12th output frame (45 in all) was also compared at 960×540 with the
 player before it was optimised: at most 1 level apart.
@@ -218,8 +220,8 @@ wide glow 7 / 19.
 
 Switching to the smooth lines (`docs/smooth-lines.md`) cut the points by 90 %. Timed
 against the version before, median of `tests/speed/compare.mjs`: 960×540 141 →
-61 ms, 1080p 367 → 238 ms, 4K 872 → 581 ms, JavaScript 3.8 → 2.5 ms. Not measured
-on a real GPU.
+61 ms, 1080p 367 → 238 ms, 4K 872 → 581 ms, JavaScript 3.8 → 2.5 ms. The sharper lines
+then went from 59 → 54 ms, 231 → 186 ms, 563 → 494 ms, and JavaScript 2.3 → 2.4 ms.
 
 **On a real GPU** (Apple M5, macOS 27.3, Chrome 159), GPU time per content frame
 during playback, five readings each: median 13.2 ms at 1080p (highest 16.1)
@@ -231,7 +233,7 @@ measured there either.
 ## Known gaps
 
 - **The pictures above are compared with the Python renderer, not the
-  trailer.** Against the trailer the player scores 0.9624 at 960×540 (see
+  trailer.** Against the trailer the player scores 0.9657 at 960×540 (see
   `docs/look-tests.md`), the same as the uncompressed Python render. It scored
   0.9825 with the older, overfit traces (`docs/smooth-lines.md`).
 - **Colour management.** The browser shows the canvas as sRGB. The Python
