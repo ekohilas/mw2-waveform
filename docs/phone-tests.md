@@ -38,7 +38,9 @@ PR 9's preview at commit 6cec912:
 At 7 Mbit/s, the iPhone 15 showed 9–13 new pictures a second for about 23 s,
 until the traces (21.6 MB) had arrived, and 30 after that. The page holds the
 clock while it waits for them. Playing at full speed during the first load takes
-about 19 Mbit/s.
+about 19 Mbit/s. From commit 6b94c7a, PR 9 plays the part that has arrived back
+and forth instead: 29–30 new pictures a second from the first five seconds on,
+on the same phone and connection.
 
 ## How far to trust it
 
