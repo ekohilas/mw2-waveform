@@ -103,11 +103,11 @@ class Finish(S.Smooth):
                 lit = self.lit(out.detach())
                 n = lit.sum()
             L = 1 - (M.ssim_map(self.ref.ly, M.luma(out)) * lit).sum() / n
-            L = L + 4 * ((out - ref).abs().sum(0) / 255 * lit).sum() / n
+            L = L + 4 * (out - ref).abs().sum() / 255 / n        # everywhere: haze must not leak into the black
             t, h = self.tint, F.softplus(self.haze)
             grid = lambda a: (a[:, 1:] - a[:, :-1]).abs().sum() + (a[:, :, 1:] - a[:, :, :-1]).abs().sum()
             L = L + (6e-6 * grid(t) + 3e-6 * t.abs().sum()) * TINT_CELL ** 2 / 16 * 1e5 / n
-            L = L + 1e-4 * grid(h)
+            L = L + 1e-4 * grid(h) + 2e-5 * h.sum()
             if "y" in P:
                 L = L + WISP_PRICE * F.softplus(P["beta"]).sum() * self.knot / T.TW
                 y, b = P["y"], F.softplus(P["beta"])
