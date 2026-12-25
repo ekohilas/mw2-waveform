@@ -28,8 +28,8 @@ function watch() {
 }
 
 // Runs in the page: scroll from top to bottom at a constant speed and keep
-// count separately for each of `parts` stretches of the page.
-function scrollThrough(parts, seconds) {
+// count separately for each of `parts` stretches. `still` stays at the top.
+function scrollThrough(parts, seconds, still = false) {
   const w = window.speedWatch;
   w.result = null;
   scrollTo(0, 0);
@@ -48,10 +48,25 @@ function scrollThrough(parts, seconds) {
       if (at >= 1) { w.result = rows.map(({ p0, s0, ...r }) => r); return; }
       rows.push(row = { ticks: 0, ms: 0, worst: 0, p0: w.pictures, s0: w.script });
     }
-    scrollTo(0, at * (document.documentElement.scrollHeight - innerHeight));
+    if (!still) scrollTo(0, at * (document.documentElement.scrollHeight - innerHeight));
     w.raf(step);
   };
-  setTimeout(() => w.raf(step), 1500);
+  setTimeout(() => w.raf(step), still ? 0 : 1500);
+}
+
+const toRates = (rows) => rows.map((r) => ({
+  pictures: r.pictures / r.ms * 1000, fps: r.ticks / r.ms * 1000, worst: r.worst,
+  script: r.pictures ? r.script / r.pictures : 0, width: r.width, loaded: r.loaded,
+}));
+
+/** Stay at the top from the first picture on, where every new picture is the
+ *  animation moving: 30 a second when it plays at full speed. */
+export async function measureStill({ go, run }, url, { parts = 12, seconds = 60 } = {}) {
+  await go(url);
+  await run(watch);
+  await until(run, () => window.speedWatch.pictures > 0, 'Loading', 120);
+  await run(scrollThrough, parts, seconds, true);
+  return [toRates(await until(run, () => window.speedWatch.result, 'Watching', seconds * 3 + 20))];
 }
 
 /** Scroll through the page `passes` times. Rates are per second, times in ms. */
@@ -63,10 +78,7 @@ export async function measureStory({ go, run }, url, { passes = 2, parts = 8, se
   for (let p = 0; p < passes; p++) {
     await run(scrollThrough, parts, seconds);
     const rows = await until(run, () => window.speedWatch.result, 'Scrolling', seconds * 3 + 20);
-    out.push(rows.map((r) => ({
-      pictures: r.pictures / r.ms * 1000, fps: r.ticks / r.ms * 1000, worst: r.worst,
-      script: r.pictures ? r.script / r.pictures : 0, width: r.width, loaded: r.loaded,
-    })));
+    out.push(toRates(rows));
   }
   return out;
 }

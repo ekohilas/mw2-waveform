@@ -1,11 +1,12 @@
 // Speed of the published pages on a real iPhone. See docs/phone-tests.md.
 //   node tests/phone/measure.mjs --check              # account and phones only
 //   node tests/phone/measure.mjs --device "iPhone 15" --ios 26 story=URL parts=URL ...
-// story=URL scrolls through a story page; parts=URL runs phonetest.html.
+// story=URL scrolls through a story page; still=URL watches it from the top;
+// parts=URL runs phonetest.html.
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { plan, iphones, withPhone } from './browserstack.mjs';
-import { measureStory, until } from './story.mjs';
+import { measureStill, measureStory, until } from './story.mjs';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -32,8 +33,8 @@ const results = [];
 await withPhone({ ...phone, network: values.network }, 'speed', async (session) => {
   say(`## ${phone.device}, iOS ${phone.os_version}${values.network ? `, ${values.network}` : ''}\n`);
   for (const arg of positionals) {
-    const [, kind, url] = arg.match(/^(story|parts)=(.+)$/) || [];
-    if (!kind) throw new Error(`Expected story=URL or parts=URL, not ${arg}`);
+    const [, kind, url] = arg.match(/^(story|still|parts)=(.+)$/) || [];
+    if (!kind) throw new Error(`Expected story=URL, still=URL or parts=URL, not ${arg}`);
     say(`### ${url}\n`);
     try {
       if (kind === 'parts') {
@@ -48,7 +49,7 @@ await withPhone({ ...phone, network: values.network }, 'speed', async (session) 
         results.push({ url, ...r });
         say(`${table(r.rows[0], r.rows.slice(1))}\n\n${r.status}\n\n\`\`\`\n${r.more}\n\`\`\`\n`);
       } else {
-        const passes = await measureStory(session, url);
+        const passes = await (kind === 'still' ? measureStill : measureStory)(session, url);
         results.push({ url, passes });
         say(table(['Pass', 'Part of page', 'pictures/s', 'fps', 'worst ms', 'script ms', 'width', 'download done'],
           passes.flatMap((rows, n) => rows.map((r, i) => [n + 1, `${i + 1} of ${rows.length}`, r.pictures.toFixed(1),
