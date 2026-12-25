@@ -94,7 +94,7 @@ All 270 drawings, 1080p render without a codec, `tools/score.py`'s metrics:
 
 ```
 .venv/bin/python -m tools.trace.smooth --all --jobs 4        # about 1 h 45 min on 4 CPU cores
-.venv/bin/python -m tools.trace.heldout                      # needs the 1280x720 clip, see --clip
+.venv/bin/python -m tools.trace.heldout                      # about 1 min
 python3 tools/web/pack_traces.py                             # -> web/data/traces.bin
 npm run test:look:update && npm run test:speed:update
 ```

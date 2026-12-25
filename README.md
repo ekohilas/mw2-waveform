@@ -45,8 +45,10 @@ shows the older fit.
 Full history, one row per scored commit: `SCORES.md`.
 
 ## Rules
-- The source video, extracted frames and audio never get committed
-  (`*.mkv`, `*.wav`, `ref/` are gitignored).
+- The full source video, extracted frames and audio never get committed
+  (`*.mkv`, `*.wav`, `ref/` are gitignored). The only exceptions are
+  the two trimmed clips in `reference/`, which hold just the frames being
+  re-created: one silent, one with the matching stretch of audio.
 - The fitted traces in `out/traces/` (vector strands, haze grids, per-frame
   look) are committed and may be distributed, e.g. shipped to a browser
   player. They are regenerated from a local copy of the source by
@@ -56,8 +58,8 @@ Full history, one row per scored commit: `SCORES.md`.
 ## Setup
 ```
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # torch 2.8 works on Python 3.9 (MPS)
-# put the source .mkv in the repo root, then:
-tools/extract_ref.sh            # -> ref/frames/0000..0539.png (960x540)
+tools/extract_ref.sh            # reference/teaser-waveform.mp4 -> ref/frames/0000..0539.png (960x540)
+# only the audio scripts need the full source .mkv, in the repo root
 ```
 
 ## Reproduce
@@ -108,6 +110,7 @@ Calibration baselines:
 ## Layout
 | path | role |
 |---|---|
+| `reference/` | the original footage, trimmed to the 540 frames used, and how its frames map to the player's |
 | `src/traces.py` | trace model shared by fitter and renderer; renders `out/traces/` to video |
 | `src/encode.py` | ffmpeg sinks: H.264 or 10-bit SVT-AV1, BT.709 tv-range, optional level compensation; PNG dirs |
 | `src/render.py`, `waveform.py`, `frame.py`, `raster.py`, `events.py`, `params/` | parametric renderer |
