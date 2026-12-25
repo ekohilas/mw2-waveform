@@ -78,7 +78,7 @@ a spline is stored point by point.
   more than 1/128 px. The largest errors in b, u and haze are 0.00012, 0.0039
   and 0.0002. Compared with drawings from the unrounded traces, the old and the new
   pack are equally close: 0.05 to 0.08 of 255 levels on average.
-- **Decoding** takes about as long as before (0.7 ms a drawing in Node).
+- **Decoding** takes no longer than before (0.4 to 0.5 ms a drawing in Chromium).
 - **Hosts must send it with gzip,** as GitHub Pages does. `python -m http.server`
   doesn't.
 - **Not done:** an entropy coder made for this data would save roughly another
