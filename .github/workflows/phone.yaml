@@ -5,20 +5,18 @@ on:
   workflow_dispatch:
     inputs:
       pages:
-        description: Pages to measure, as story=URL, still=URL or parts=URL, separated by spaces.
+        description: Pages to measure, as story=URL or still=URL, separated by spaces.
         default: story=https://ekohilas.github.io/mw2-waveform/
-        required: true
-      device:
-        description: iPhone model.
-        default: iPhone 15
-        required: true
-      ios:
-        description: iOS version.
-        default: "26"
         required: true
       network:
         description: Slower connection, e.g. 3.5g-hspa-plus-good (7 Mbit/s). Empty for full speed.
         default: ""
+      rest:
+        description: Seconds to stay at the top before scrolling (story only).
+        default: "0"
+      passes:
+        description: How many times to scroll through, 24 s each (story only).
+        default: "2"
 
 # Default to no permissions for safety and clarity.
 permissions: {}
@@ -45,12 +43,12 @@ jobs:
       # No npm ci: nothing but this repo's code runs next to the access key.
       - run: |
           set -f   # no wildcards in the page addresses
-          node tests/phone/measure.mjs --device "$DEVICE" --ios "$IOS" ${NETWORK:+--network "$NETWORK"} $PAGES
+          node tests/phone/measure.mjs --rest "$REST" --passes "$PASSES" ${NETWORK:+--network "$NETWORK"} $PAGES
         env:
           # As variables, so that their text can't become part of the script.
           PAGES: ${{ inputs.pages }}
-          DEVICE: ${{ inputs.device }}
-          IOS: ${{ inputs.ios }}
           NETWORK: ${{ inputs.network }}
+          REST: ${{ inputs.rest }}
+          PASSES: ${{ inputs.passes }}
           BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
           BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}

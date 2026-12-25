@@ -106,6 +106,7 @@ Calibration baselines:
 | `docs/web-webgl2.md` | live WebGL2 trace player in the browser: pack format, passes, fidelity vs `src/traces.py`, performance |
 | `docs/look-tests.md` | tests that fail when a change alters how the player's animation looks |
 | `docs/speed-tests.md` | tests that fail when a change makes the player's animation slower |
+| `docs/phone-tests.md` | measuring the story page's speed on a real iPhone |
 
 ## Layout
 | path | role |

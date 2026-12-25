@@ -1,54 +1,76 @@
 # Phone tests
 
-`tests/phone/` measures the published pages in Safari on a real iPhone, rented
-from BrowserStack. `tests/speed/` can't do that: it draws in software.
+`tests/phone/` measures the story page in Safari on a real iPhone, rented from
+BrowserStack. `tests/speed/` can't do that: it draws in software.
 
-Run it from GitHub: Actions, **phone**, *Run workflow*. The numbers appear in
-the run's summary. It never starts by itself, because each run uses up testing
-time: BrowserStack's help page says a free trial has 60 minutes. A page takes
-one to two minutes.
+The phone is an iPhone 12 mini if BrowserStack has one, and otherwise an iPhone
+12, which has the same chip and a slightly larger screen. On 2026-12-25 there
+was no mini.
+
+## When to run it
+
+When a change to `web/` can affect speed on a phone: drawing, resolution,
+scrolling, or the size or order of the download. Run it once the change is ready
+to judge, on the pull request's preview, not at every step. Each run uses up
+testing time, about one to two minutes a page, and BrowserStack's help page says
+a free trial has 60 minutes. That is also why it never starts by itself.
+
+## How to run it
+
+On GitHub: Actions, **phone**, *Run workflow*. Or from a shell, here for the
+preview of pull request 14:
+
+```
+gh api -X POST repos/ekohilas/mw2-waveform/actions/workflows/phone.yaml/dispatches \
+  -f ref=main -f 'inputs[pages]=story=https://ekohilas-mw2-waveform-preview-pr-14.surge.sh/'
+gh api 'repos/ekohilas/mw2-waveform/actions/workflows/phone.yaml/runs?per_page=1' \
+  --jq '.workflow_runs[0] | "\(.id) \(.status) \(.conclusion)"'
+gh api repos/ekohilas/mw2-waveform/actions/runs/RUN_ID/jobs --jq '.jobs[0].id'
+gh api repos/ekohilas/mw2-waveform/actions/jobs/JOB_ID/logs
+```
+
+Wait for the preview to have the commit you mean to measure. The numbers are in
+the log and in the run's summary.
+
+| input | |
+|---|---|
+| `pages` | one or more of the pages below, separated by spaces |
+| `network` | a slower connection, such as `3.5g-hspa-plus-good` (7 Mbit/s) or `4g-lte-good` (18 Mbit/s) |
+| `rest` | seconds to stay at the top before scrolling |
+| `passes` | how many times to scroll through, 24 s each; 2 by default |
 
 | page | what it does |
 |---|---|
-| `story=URL` | scrolls through a story page twice, 24 s each, and lists the resolutions it draws at |
-| `still=URL` | watches a story page for 60 s from its first picture, without scrolling |
-| `parts=URL` | runs `webgl2/phonetest.html`, on the PR 9 preview only |
-
-The story page needs no hooks: `story.mjs` counts the renderer's
-`drawArrays(POINTS)` calls, one per picture. While scrolling, the page may also
-redraw a picture for the new view, so `pictures/s` can exceed 30. With `still`,
-30 is full speed.
+| `story=URL` | scrolls through the story page |
+| `still=URL` | watches it for 60 s from its first picture, without scrolling |
 
 It needs the repository secrets `BROWSERSTACK_USERNAME` and
-`BROWSERSTACK_ACCESS_KEY`. Locally, set them as environment variables and run
-`node tests/phone/measure.mjs --check`, which lists the iPhones on offer and
-uses no testing time.
+`BROWSERSTACK_ACCESS_KEY`, which only workflow runs can read.
 
-## Results, 2026-12-25
+## Reading the numbers
 
-PR 9's preview at commit 6cec912:
+- **`fps`** is how often the screen updates; 60 is the most.
+- **`pictures/s`** is how many pictures the renderer draws. The animation has 30
+  a second. While scrolling, the page may also redraw a picture for the new
+  view, so only `still` and `rest` show whether the animation keeps its speed.
+- **`worst ms`** is the longest gap between two screen updates. 17 is normal.
+- **`canvas`** is the resolution at the end of that part. The line below the
+  table lists every change.
 
-| phone | connection | scrolling | full ms, 1080p on-screen |
-|---|---|---|---|
-| iPhone 15, iOS 26 | full speed | 48–60 fps at 1080p | 19, 20, 20 |
-| iPhone 15, iOS 26 | 18 Mbit/s | 51–60 fps, 1080p then 540p | – |
-| iPhone 13, iOS 17 | full speed | 48–60 fps, 1080p then 540p | – |
-| iPhone 12, iOS 17 | full speed | 57–60 fps at 540p | 32 |
-
-At 7 Mbit/s, the iPhone 15 showed 9–13 new pictures a second for about 23 s,
-until the traces (21.6 MB) had arrived, and 30 after that. The page holds the
-clock while it waits for them. Playing at full speed during the first load takes
-about 19 Mbit/s. From commit 6b94c7a, PR 9 plays the part that has arrived back
-and forth instead: 29–30 new pictures a second from the first five seconds on,
-on the same phone and connection.
+The page needs no hooks: `story.mjs` counts the renderer's `drawArrays(POINTS)`
+calls, one per picture. If the renderer stops using them, update it.
 
 ## How far to trust it
 
-- **Frame rates repeat well** between two passes and between sessions, but stop
-  at 60, so a phone with time to spare hides a slowdown.
-- **`full ms` varies more:** 1080p whole took 28, 28 and 20 ms in three runs of
-  the same page on an iPhone 15. It shows large changes, not a few percent.
-- `phonetest.html`'s split into parts reads about 0 for most passes, so don't
-  rely on it here.
+- Nothing fails on slow numbers: compare them with a run of the live site.
+- Frame rates repeat well between passes and sessions. They stop at 60, so a
+  phone with time to spare hides a slowdown.
 - Scrolling is done by script, not by a finger. Low Power Mode and a hot phone
   aren't covered.
+
+## Example: the slow first load, 2026-12-25
+
+At 7 Mbit/s, the preview of pull request 9 showed 9–13 new pictures a second for
+about 23 s (measured on an iPhone 15), because the page held the clock until the
+21.6 MB of traces had arrived. From commit 6b94c7a it plays the part that has
+arrived back and forth, and showed 29–30 from the first five seconds on.
