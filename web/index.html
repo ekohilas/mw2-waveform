@@ -180,9 +180,11 @@ function fittingScale() {
   return Math.min(4, Math.ceil(960 * cover() * devicePixelRatio * zoom / 1100));
 }
 
-/** Half the width of the picture that is on screen, in 960x540 px, plus room for the glow. */
+/** Half the width of the picture that is on screen, in 960x540 px. */
+const halfShown = (zoom) => innerWidth / 2 / (cover() * zoom);
+/** The same in steps of 20, plus room for the glow. */
 function halfWidth(zoom) {
-  return Math.min(480, Math.ceil(innerWidth / 2 / (cover() * zoom) / 20) * 20 + 40);
+  return Math.min(480, Math.ceil(halfShown(zoom) / 20) * 20 + 40);
 }
 
 async function start() {
@@ -192,26 +194,69 @@ async function start() {
   const most = { whole: matchMedia('(pointer: coarse)').matches ? 2 : 4, slice: 4 };
   const settled = {};                            // parts that a smaller size doesn't speed up
   let part = 'whole', first = null;              // first: { scale, ms } when it was first too slow
-  let scale = 0, width = 0, pack = null, playing = !calm, queued = false;
-  let frame = 0, shown = '', last = 0, clock = 0, direction = 1, ticks = -WARM_UP, spent = 0, slow = 0;
+  let scale = 0, pack = null, playing = !calm, queued = false;
+  let shown = null, ready = null;                // pictures, see wanted(): on screen, and prepared for the next change
+  let frame = 0, last = 0, clock = 0, direction = 1, ticks = -WARM_UP, spent = 0, slow = 0;
 
   const has = (i) => pack && pack.has(contentIndex(Math.min(LAST, i)));
-  function show() {
+  /** The picture to draw for output frame i in the current view. */
+  function wanted(i) {
     const slice = 2 * halfWidth(1), sliced = view.zoom >= 1 && slice < 720;
-    const p = sliced ? 'slice' : 'whole', w = sliced ? slice : 960;
-    const c = contentIndex(frame), s = Math.min(most[p], fittingScale()), half = halfWidth(view.zoom);
-    const key = [c, s, w, half, view.glow, view.soft].join();
-    if (key === shown || !has(frame) || !renderer) return;    // content frames are held 2 output frames
-    if (s !== scale || w !== width) {
-      renderer.setScale(scale = s, width = w);
-      canvas.style.width = `${w / 9.6}%`;
-      if (p !== part) { first = null; slow = 0; }
-      part = p;
+    const part = sliced ? 'slice' : 'whole';
+    return { c: contentIndex(i), part, width: sliced ? slice : 960, scale: Math.min(most[part], fittingScale()),
+      half: halfWidth(view.zoom), glow: view.glow, soft: view.soft };
+  }
+  const same = (a, b) => a && Object.keys(b).every((k) => a[k] === b[k]);
+  /** Whether a picture is wide enough for the current zoom, with most of the room for the glow. */
+  const covers = (p) => Math.min(p.half, p.width / 2) >= Math.min(480, halfShown(view.zoom) + 24);
+
+  function prepare(p) {
+    renderer.setScale(p.scale, p.width);
+    renderer.prepare(cropFrame(stageFrame(decodeFrame(pack, p.c), p), 480 - p.half - 1, 480 + p.half + 1));
+    ready = p;
+  }
+  function present() {
+    const p = ready;
+    ready = null;
+    if (!shown || p.scale !== shown.scale || p.width !== shown.width) {
+      canvas.style.width = `${p.width / 9.6}%`;
+      if (p.part !== part) { first = null; slow = 0; }
+      part = p.part;
+      scale = p.scale;
       restartTiming();
     }
-    renderer.render(cropFrame(stageFrame(decodeFrame(pack, c), view), 480 - half - 1, 480 + half + 1));
-    if (!shown) document.body.classList.add('drawn');
-    shown = key;
+    renderer.present();
+    if (!shown) { document.body.classList.add('drawn'); renderer.warmUp(); }
+    shown = p;
+  }
+  /** Draw the current picture at once, if it isn't on screen yet. */
+  function show() {
+    const p = wanted(frame);
+    if (!renderer || !has(frame) || same(shown, p)) return;
+    prepare(p);
+    present();
+  }
+  /**
+   * While playing. A picture stays for two screen updates, and drawing one can
+   * take longer than one update. So the first half of the work is done an update
+   * early, when there is nothing else to draw. The view may change in between: a
+   * picture is only drawn again for that when it is too narrow.
+   */
+  function play() {
+    if (!renderer || !has(frame)) return;
+    const p = wanted(frame);
+    if (shown && shown.c === p.c && covers(shown)) {
+      const next = upcoming();
+      if (!ready && has(next)) prepare(wanted(next));
+      return;
+    }
+    if (!ready || ready.c !== p.c || !covers(ready)) prepare(p);
+    present();
+  }
+  /** The output frame at which the next picture is due. */
+  function upcoming() {
+    const next = frame + direction * 2;
+    return next > LAST ? 0 : Math.max(0, next);
   }
   const restartTiming = () => { ticks = -WARM_UP; spent = 0; };
   /** Draw smaller while ticks are slow. */
@@ -261,12 +306,13 @@ async function start() {
       adjust(spent / ticks);
       restartTiming();
     }
-    show();
+    play();
   }
   function setPlaying(p) {
     playing = p;
     button.textContent = p ? 'Pause' : 'Play';
     if (p) { last = performance.now(); restartTiming(); requestAnimationFrame(tick); }
+    else redraw();                               // the last picture may be from just before a scroll
   }
   button.onclick = () => setPlaying(!playing);
   document.addEventListener('visibilitychange', () => { last = performance.now(); restartTiming(); });
@@ -285,7 +331,7 @@ async function start() {
         for (const p in most) most[p] = Math.max(1, Math.min(most[p], scale) - 1);
         renderer = new TraceRenderer(canvas);
         canvas.addEventListener('webglcontextlost', onLost, { once: true });
-        scale = 0; shown = '';
+        shown = ready = null;
         show();
       } catch (e) { setPlaying(false); showStill(e); }
     }, 300);
