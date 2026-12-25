@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { plan, iphones, withPhone } from './browserstack.mjs';
+import { bench } from './bench.mjs';
 import { measureStill, measureStory } from './story.mjs';
 
 // The phone to be fast on, then its closest match: the same chip, and a
@@ -20,7 +21,7 @@ const { values, positionals } = parseArgs({
   },
 });
 const pages = positionals.map((arg) => {
-  const [, kind, url] = arg.match(/^(story|still)=(https:\/\/.+)$/) || [];
+  const [, kind, url] = arg.match(/^(story|still|bench)=(https:\/\/.+)$/) || [];
   if (!kind) throw new Error(`Expected story=https://... or still=https://..., not ${arg}`);
   return { kind, url };
 });
@@ -43,6 +44,7 @@ if (!values.check) await withPhone({ ...phone, network: values.network }, 'speed
   for (const { kind, url } of pages) {
     say(`### ${url}\n`);
     try {
+      if (kind === 'bench') { say(await bench(session, url)); continue; }
       const { passes, changes, lost } = kind === 'still' ? await measureStill(session, url)
         : await measureStory(session, url, { rest: +values.rest, passes: +values.passes });
       say(table(['Pass', 'Part of page', 'pictures/s', 'fps', 'worst ms', 'script ms', 'canvas', 'download done'],
