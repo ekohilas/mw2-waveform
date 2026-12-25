@@ -64,14 +64,13 @@ class Finish(S.Smooth):
         with torch.no_grad():
             self.lines = T.exposure(cv, T.pack(strands, self.dev), self.look_t)
         hz = F.interpolate(torch.tensor(haze)[None, None], size=self.hz.shape, mode="area")[0]
-        hz = hz * self.look_t["haze_rgb"].view(3, 1, 1)
-        self.haze = torch.tensor(isp(np.maximum(hz.numpy(), 1e-4)).astype(np.float32), requires_grad=True)
+        self.haze = torch.tensor(isp(np.maximum(hz.expand(3, -1, -1).numpy(), 1e-4)).astype(np.float32), requires_grad=True)
         self.seen = torch.zeros(math.ceil(T.TH / 8), 1)            # no haze where the clip is black
         self.seen[self.y0 // 8:math.ceil(self.y1 / 8)] = 1
         self.tint = torch.zeros(2, math.ceil(T.TH / TINT_CELL), T.TW // TINT_CELL, requires_grad=True)
 
-    def haze_rgb(self):
-        """[3, 68, 120]: the controls (HAZE_CELL) enlarged to the grid that is saved, like smooth.py's haze_grid()."""
+    def haze_grids(self):
+        """[3, 68, 120], in units of the look's haze_rgb: the controls (HAZE_CELL) enlarged to the grid that is saved, like smooth.py's haze_grid()."""
         h = T.upsample(F.softplus(self.haze), (math.ceil(T.TH / 8), T.TW // 8))
         return h * self.seen
 
@@ -82,7 +81,7 @@ class Finish(S.Smooth):
             E = E + T.exposure(self.canvas(S.CLIP), self.vertices(P), look_t)
         full = (round(T.TH * S.CLIP), round(T.TW * S.CLIP))
         rows = slice(round(self.y0 * S.CLIP), round(self.y1 * S.CLIP))
-        hz = T.upsample(self.haze_rgb(), full)[:, rows]
+        hz = T.upsample(self.haze_grids(), full)[:, rows] * look_t["haze_rgb"].view(3, 1, 1)
         return E * T.tint_gain(self.tint, full)[:, rows] + hz
 
     def deconvolve(self, rgb, E0):
@@ -108,7 +107,7 @@ class Finish(S.Smooth):
             t, h = self.tint, F.softplus(self.haze)
             grid = lambda a: (a[:, 1:] - a[:, :-1]).abs().sum() + (a[:, :, 1:] - a[:, :, :-1]).abs().sum()
             L = L + (4e-6 * grid(t) + 2e-6 * t.abs().sum()) * TINT_CELL ** 2 / 16 * 1e5 / n
-            L = L + 3e-5 * grid(h)
+            L = L + 1e-4 * grid(h)
             if "y" in P:
                 L = L + WISP_PRICE * F.softplus(P["beta"]).sum() * self.knot / T.TW
                 y, b = P["y"], F.softplus(P["beta"])
@@ -170,7 +169,7 @@ class Finish(S.Smooth):
                     wisps.append({k: a[on] for k, a in q.items()})
                 o += n
             tint = torch.round(self.tint * TINT_STEPS) / TINT_STEPS
-            return wisps, self.haze_rgb().permute(1, 2, 0).numpy(), tint.permute(1, 2, 0).numpy()
+            return wisps, self.haze_grids().permute(1, 2, 0).numpy(), tint.permute(1, 2, 0).numpy()
 
 
 # ------------------------------------------------------------------ driver

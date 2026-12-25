@@ -228,7 +228,7 @@ def exposure(cv: Canvas, strands: dict, look: dict, haze=None, tint=None):
 
     strands: dict of tensors X, Y, B, U, first, last (see sample_strands).
     haze: optional [h, w] non-negative grid (trace px / look haze_step cells)
-    coloured by haze_rgb, or [3, h, w] with its own colours. tint: optional
+    coloured by haze_rgb, or [3, h, w] with red, green and blue in units of it. tint: optional
     [2, h, w] grid that recolours the strands' light (tint_gain)."""
     Hp, Wp = cv.Hp, cv.Wp
     E = torch.zeros(3, cv.H, cv.W, device=cv.device)
@@ -249,8 +249,8 @@ def exposure(cv: Canvas, strands: dict, look: dict, haze=None, tint=None):
         E = E * tint_gain(tint, (cv.H, cv.W))
     if haze is not None:
         if haze.dim() == 2:
-            haze = look["haze_rgb"].view(3, 1, 1) * haze
-        E = E + upsample(haze, (cv.H, cv.W))
+            haze = haze[None].expand(3, -1, -1)
+        E = E + look["haze_rgb"].view(3, 1, 1) * upsample(haze, (cv.H, cv.W))
     return E
 
 
