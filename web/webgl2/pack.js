@@ -1,4 +1,5 @@
 // Loader for the binary written by tools/web/pack_traces.py, which describes it.
+import { addFormulas } from './formulas.js';
 
 /**
  * Fetch a pack and read it as it arrives. Resolves once the index is in; the
@@ -217,9 +218,12 @@ function decodeCurves({ meta, buf }, fr) {
 /** Decoded strand arrays (Float32Array x, y, b, u; Uint32Array lens), haze (RGBA light
  *  per cell) and tint (log2 of the red and blue gain of the strands' light, * tintSteps). */
 export function decodeFrame(pack, c) {
-  const { meta, buf, base } = pack;
   const fr = pack.byC.get(c);
-  if (!fr) return null;
+  return fr ? addFormulas(decodeTraced(pack, fr, c), pack.meta.formulas) : null;
+}
+
+function decodeTraced(pack, fr, c) {
+  const { meta, buf, base } = pack;
   if (meta.dtype === 'curves') return decodeCurves(pack, fr);
   const [h, w] = fr.haze_shape, f32 = (name, n) => new Float32Array(buf, base + fr.off[name], n);
   const [x, y, b, u] = ['x', 'y', 'b', 'u'].map((k) => f32(k, fr.n_verts));

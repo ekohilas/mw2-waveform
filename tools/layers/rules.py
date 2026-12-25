@@ -20,7 +20,7 @@ LINE_AMP, LINE_AMP_PER_RMS = 0.26, 170.0
 # Ring: spreads evenly from the middle, but every fifth step is missing.
 RING_FIRST, RING_LAST = 169, 205
 RING_STEP, RING_BIRTH = 13.675, 210.43
-RING_HEIGHT, RING_DECAY = 554.0, 14.6
+RING_UP, RING_DOWN = (0.452, 213.2), (0.384, 215.2)    # height of a spike = (a (b - t))^2
 
 # Sheets: drift to the right.
 SHEET_SPEED = 0.7
@@ -55,9 +55,9 @@ def ring_radius(t):
     return RING_STEP * ring_steps(t)
 
 
-def ring_height(t):
-    """Height of the ring's upper spike above the middle line (drawings 175 on; earlier ones leave the frame)."""
-    return RING_HEIGHT * np.exp(-ring_steps(t) / RING_DECAY)
+def ring_height(t, spike=RING_UP):
+    """Height of the ring's upper (or lower) spike, from drawing 175 on; earlier ones leave the frame."""
+    return (spike[0] * (spike[1] - t)) ** 2
 
 
 def figure_x(t):
