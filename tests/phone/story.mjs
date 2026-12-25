@@ -119,12 +119,27 @@ export async function lookAt({ go, run, shoot }, url, places) {
       let i = 0;
       const id = setInterval(() => { scrollTo(0, from + (end - from) * ++i / 20); if (i === 20) clearInterval(id); }, 100);
     }, at);
+    // How long after its time each frame of a video is handed to the page.
+    await run(() => {
+      window.late = [];
+      for (const v of document.querySelectorAll('video')) {
+        const note = (now, { mediaTime, expectedDisplayTime }) => {
+          window.late.push([(v.currentTime - mediaTime) * 1000, expectedDisplayTime - performance.now()]);
+          if (window.late.length < 400) v.requestVideoFrameCallback(note);
+        };
+        v.requestVideoFrameCallback?.(note);
+      }
+    });
     await sleep(5000);
     const png = await shoot();
     const state = await run(() => {
       const c = document.querySelector('canvas');
       return [`canvas ${c.width}x${c.height}`, ...[...document.querySelectorAll('video')].map((v) =>
-        `video ${v.paused ? 'paused' : 'playing'} at ${v.currentTime.toFixed(2)} s, ready ${v.readyState}${v.error ? `, error ${v.error.code}` : ''}`)].join('; ');
+        `video ${v.paused ? 'paused' : 'playing'} at ${v.currentTime.toFixed(2)} s, ready ${v.readyState}${v.error ? `, error ${v.error.code}` : ''}`),
+      ...(window.late.length ? [0, 1].map((i) => {
+        const ms = window.late.map((l) => l[i]).sort((a, b) => a - b), at = (q) => ms[Math.floor(q * (ms.length - 1))].toFixed(0);
+        return `${i ? 'ms from page to screen' : 'ms from its time to the page'} ${at(0.1)}, ${at(0.5)}, ${at(0.9)} (10, 50, 90 %)`;
+      }) : [])].join('; ');
     });
     out.push({ at, png, state });
   }

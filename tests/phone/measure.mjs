@@ -45,10 +45,10 @@ if (!values.check) await withPhone({ ...phone, network: values.network }, 'speed
     say(`### ${url}\n`);
     try {
       if (kind === 'look') {
-        for (const { at, png, state } of await lookAt(session, url, values.at.split(',').map(Number))) {
+        for (const [i, { at, png, state }] of (await lookAt(session, url, values.at.split(',').map(Number))).entries()) {
           fs.mkdirSync('tests/phone/results', { recursive: true });
-          fs.writeFileSync(`tests/phone/results/at-${at}.png`, png);
-          say(`- ${Math.round(at * 100)} % down: ${state}`);
+          fs.writeFileSync(`tests/phone/results/${i + 1}-at-${at}.png`, png);
+          say(`- ${i + 1}, ${Math.round(at * 100)} % down: ${state}`);
         }
         continue;
       }
