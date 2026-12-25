@@ -103,6 +103,7 @@ Calibration baselines:
 | `docs/renderer.md` | the parametric style-only renderer (`src/render.py`) and its scene format |
 | `docs/audio.md` | why the waveform is **not** driven by the trailer's audio; the envelope prior it does give |
 | `docs/smooth-lines.md` | the current fit: how the old one overfit, the test that shows it, the simpler model, results, limits |
+| `docs/layers.md` | the waveform split into six layers, and the rule each one follows through time |
 | `docs/inverse.md` | the older per-frame inverse rendering: model, loss, fitting, results, limits |
 | `docs/web-webgl2.md` | live WebGL2 trace player in the browser: pack format, passes, fidelity vs `src/traces.py`, performance |
 | `docs/look-tests.md` | tests that fail when a change alters how the player's animation looks |
@@ -119,6 +120,7 @@ Calibration baselines:
 | `src/fit/` | fitting tools for the parametric renderer |
 | `tools/trace/` | fitters (`smooth.py`, current; `fit.py`, older), check on unseen detail (`heldout.py`), torch metrics (validated against the scorer), pipeline check |
 | `tools/analysis/`, `tools/audio/` | measurement scripts behind `docs/analysis.md` and `docs/audio.md` |
+| `tools/layers/` | splits the clip into its layers and measures their rules |
 | `tools/score.py`, `tools/extract_ref.sh` | scorer and reference extraction |
 | `web/index.html`, `web/stages.js` | the site's front page: scrolling story of how it was made, over the live waveform |
 | `web/webgl2/`, `tools/web/` | WebGL2 trace player; trace packer, headless check and comparison scripts |

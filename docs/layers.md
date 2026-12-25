@@ -1,0 +1,100 @@
+# The waveform as separate layers
+
+The traces (`docs/smooth-lines.md`) fit each of the 270 drawings on its own.
+This splits the clip into layers instead, and asks what rule each one follows
+through time. The layers come from looking at the clip, not from a list drawn up
+beforehand.
+
+Lengths are px of the 1280x720 clip. Times are in the clip (0 to 9 s), at 29.97
+drawings a second.
+
+| layer | share of the light | rule | what it would take to store |
+|---|---|---|---|
+| **Travelling line** | 14 % | a sine wave moving right, taller when the sound is louder | a formula, plus a small vibration |
+| **Centre glow** | 30 % | nearly still | a few pictures |
+| **Hatched sheets** | 7 % | folded nets of faint lines, drifting right about 0.7 px a drawing | one picture in 8 or so |
+| **Sound lines** | 46 % | height follows loudness; shapes flow left and keep changing | still needs most drawings |
+| **Ring from the ding** | 1 % | one ripple spreading evenly from the exact middle | a formula and one shape |
+| **Walking figure and its wake** | 2 % | walks left, lights up in pulses | its own pictures |
+
+## Travelling line
+
+`y = 359.6 + A sin(2π(x/80.4 − 0.0668 t) + 5.97)`, with `t` the drawing number.
+It makes two cycles a second and moves right at 5.4 px a drawing. `A` follows the
+loudness of a 200 ms stretch of sound: over ten drawings at a time they
+correlate at 0.86.
+
+* At the left edge, where nothing covers it, this formula with one amplitude per
+  drawing and a second wave of about 150 px explains 93 % of the line's movement.
+  With the amplitude taken from the sound and no second wave it explains 53 %.
+* What is left over is a vibration in place. It is pinned at the left edge and
+  strongest around x = 55 and x = 108, where it repeats about every 12 and 6
+  drawings. No formula was found for its size.
+* The same wave, with the same phase, shows up under the busy middle: up to
+  x = 960 there is more thin light on the predicted path than on any of ten
+  wrong waves. Further right the difference is too small to call.
+
+## Ring from the ding
+
+The two spikes that split at 5.7 s are one ring seen from the side. The left and
+right spikes are mirror images, and the point halfway between them stays at
+x = 640 within about 1 px in all 36 drawings measured, which is the middle of the frame.
+
+It moves in even steps of 13.7 px, but **every fifth step is missing**. With that,
+the radius fits within 0.5 px; with a constant speed it is off by 3.9 px. No other
+layer tested skips like this. So the ring was probably rendered separately and sped up to 125 %
+when it was added (an inference). Its height dies away by a constant factor:
+`554 · exp(−steps / 14.6)`, r = 0.98.
+
+## Walking figure and its wake
+
+From 5.9 to 7.9 s a figure crosses from right to left, speeding up. It
+has a bright upper part, dotted outlines lower down that look like legs and feet,
+and from 6.5 s a fan of flowing lines behind it. That it is a walking person is
+a reading of the picture, not something measured.
+
+It is not a steady light. It comes up in pulses, brightest around drawings 189,
+200, 210, 221 and 231, about every 0.35 s, and almost vanishes in between. The
+travelling line goes dim in drawings 211 and 221, right at two of the pulses.
+
+It isn't fully separate from the sound lines either: in drawings 202, 210 and 222 a
+sound line rises to trace the top of the figure. That fits the makers' stated aim
+that images be "revealed and formed by the audio line"
+([Stash 57](https://www.stashmedia.tv/pdfs/stash_57_book_web.pdf), 57.16).
+
+## Hatched sheets
+
+Faint nets of parallel lines that fold over themselves, like cloth seen from the side. They
+change slowly. Rebuilt from every 8th drawing, slid along the drift and
+blended, they come back with R² 0.87 (every 4th: 0.91, every 16th: 0.77). Those
+figures flatter the method, because light only counts as a sheet if it lasts for
+several drawings.
+
+## Sound lines
+
+The largest layer, and the one without a formula. Height follows loudness (r = 0.83).
+Shapes mostly flow left at roughly 10 px a drawing, and a few bumps stay in place
+for up to 50 drawings. But they renew themselves fast: a drawing's
+sound lines correlate at 0.52 with the next drawing and 0.32 with the one four later,
+even at the best slide. Following these lines through time therefore saves little
+by itself.
+
+## How the split works, and its limits
+
+`tools/layers/separate.py` gives each layer a share of every pixel's light, and the
+shares sum to one, so the layers add back up to the clip (mean error 0.01 of 255).
+That checks the bookkeeping, not that each bit of light is in the right layer:
+
+* within about 16 px of the middle the picture is saturated and the split
+  between line, glow and sound lines is a judgement;
+* where a sound line crosses the ring or the figure, some of it can land in the wrong layer;
+* the figure's path was read off the clip by hand.
+
+```
+python -m tools.layers.separate --video out/layers.mp4     # about 2 min
+python -m tools.layers.measure                             # about 10 s
+```
+
+This corrects two points in `docs/analysis.md`: the spikes start at the exact middle
+(it says x = 478 of 960), and the wave does travel (its §3.3 says no scrolling).
+The player and its traces are unchanged.
