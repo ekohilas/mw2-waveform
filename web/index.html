@@ -193,7 +193,7 @@ async function start() {
   const settled = {};                            // parts that a smaller size doesn't speed up
   let part = 'whole', first = null;              // first: { scale, ms } when it was first too slow
   let scale = 0, width = 0, pack = null, playing = !calm, queued = false;
-  let frame = 0, shown = '', last = 0, clock = 0, direction = 1, ticks = -WARM_UP, spent = 0, slow = 0;
+  let frame = 0, shown = '', moving = false, last = 0, clock = 0, direction = 1, ticks = -WARM_UP, spent = 0, slow = 0;
 
   const has = (i) => pack && pack.has(contentIndex(Math.min(LAST, i)));
   function show() {
@@ -210,7 +210,7 @@ async function start() {
       restartTiming();
     }
     renderer.render(cropFrame(stageFrame(decodeFrame(pack, c), view), 480 - half - 1, 480 + half + 1));
-    if (!shown) document.body.classList.add('drawn');
+    if (!shown) { document.body.classList.add('drawn'); performance.mark('first picture'); }
     shown = key;
   }
   const restartTiming = () => { ticks = -WARM_UP; spent = 0; };
@@ -256,6 +256,7 @@ async function start() {
     const dt = now - last;
     last = now;
     if (!advance(Math.min(dt, 1000))) return;
+    if (!moving) { moving = true; performance.mark('playing'); }     // read by tests/phone
     if (++ticks > 0) spent += dt;
     if (spent > SAMPLE_MS && ticks >= 5) {
       adjust(spent / ticks);
