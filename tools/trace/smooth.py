@@ -1,4 +1,4 @@
-"""Fit smooth lines to the reference: the regularised successor of fit.py.
+"""Fit smooth lines to the clip: the regularised successor of fit.py.
 
 fit.py gives every strand a free point per pixel column (about 70,000 numbers
 per drawing). At 960x540 that matches the reference almost perfectly, but the
@@ -10,6 +10,11 @@ soon as the traces are drawn larger. Here a drawing has to be explained by
   is one wide stroke and not a zig-zag;
 * a coarse haze (HAZE_CELL px cells) for the smudges;
 * one look (line profile, colours, tonemap) shared by all drawings.
+
+The drawing is compared with the 1280x720 clip after being softened like the clip
+is (SOFT and the averaging into its pixels). That softness belongs to the clip's
+size, not to the lines, so the traces don't have it: drawn in 4K, the lines are as
+thin as they'd be if the clip had been made in 4K.
 
 The result is saved in the same format as fit.py's, with the splines sampled
 every ~VSTEP px, so src/traces.py and the browser player draw it unchanged.
@@ -25,10 +30,10 @@ import json
 import math
 import multiprocessing
 import os
+import subprocess
 import sys
 import time
 
-import cv2
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -38,30 +43,34 @@ sys.path.insert(0, ROOT)
 from src import traces as T  # noqa: E402
 from tools.trace import init as I  # noqa: E402
 from tools.trace import metrics as M  # noqa: E402
-from tools.trace.fit import CONTENT, REF_DIR, isp  # noqa: E402
+from tools.trace.fit import CONTENT, isp  # noqa: E402
 
+CLIP = 4 / 3        # clip px per trace px: the clip is 1280x720, trace coordinates are 960x540
+SOFT = 0.5          # the clip's own softness, clip px: part of the fit, not of the lines
+LOW = 12            # clip px per cell in which layout and glow are compared
+CLIP_PATH = os.path.join(ROOT, "reference", "teaser-waveform.mp4")
 KNOT = 6.0          # px of line per control point
 VSTEP = 2.0         # px between the vertices saved
 X_OFF = 15          # px past the left and right edge where lines are cut off
 HAZE_CELL = 24      # px per haze control
-B_MAX = 3.0          # what the player's pack can hold
+B_MAX = 3.0         # what the player's pack can hold
 MASS_L1 = 2e-3      # price of light, so that a line that explains nothing fades out
 PIXEL = 1.5         # weight of the per-pixel colour difference
-# One look for every drawing: the median of 8 drawings fitted with --fit-look,
-# which agreed closely. They also had a very faint third glow (sigma 6.7); its light
-# is in the second one here, which saves the player a blur. The committed traces
-# were fitted with it still separate.
+# One look for every drawing. The line widths (sigma, soft_sigma) are set: the
+# thinnest strokes are drawn as thin as the clip's thinnest lines are without
+# SOFT, and wider ones mix in the next width. The rest is the median of 6 drawings
+# fitted with --fit-look, which agreed closely except on the haze's tint.
 LOOK = {
-    "sigma": [0.8488, 2.1929, 2.1929],
-    "A": [[3.108, 6.0416, 1.7066], [0.1307, 0.8369, 0.0], [0.0, 0.0, 0.0]],
-    "soft_sigma": [2.0922, 6.9566], "offset": 0.0151, "haze_rgb": [1.6169, 3.4846, 0.1289],
+    "sigma": [0.42, 1.3, 1.3],
+    "A": [[6.78, 11.72, 3.88], [1.26, 3.42, 0.63], [0.0, 0.0, 0.0]],
+    "soft_sigma": [1.3, 4.2], "offset": 0.0085, "contrast": 1.24, "haze_rgb": [3.0, 7.5, 0.9],
     "haze_step": 8,
 }
-
-
 # (most new paths, least gain of a path, light a path must beat per px, px erased
 # around a path, iterations): the bright lines first, the faint ones last
-ROUNDS = ((10, 3.0, 0.03, 3, 45), (12, 1.0, 0.03, 2, 45), (16, 0.4, 0.02, 2, 45), (20, 0.1, 0.004, 1, 60))
+ROUNDS = ((12, 3.0, 0.03, 3, 35), (14, 1.0, 0.03, 2, 35), (18, 0.4, 0.02, 2, 35), (24, 0.1, 0.006, 1, 35),
+          (24, 0.05, 0.003, 1, 60))
+FINE = 40           # iterations at the end, drawn at twice the clip's size
 
 
 class RowCanvas(T.Canvas):
@@ -70,7 +79,7 @@ class RowCanvas(T.Canvas):
     def __init__(self, scale, y0, y1, device):
         super().__init__(scale, device=device)
         self.y0 = y0
-        self.H = (y1 - y0) * scale
+        self.H = round((y1 - y0) * scale)
         self.Hp = T._good_size(self.H + 2 * self.pad)
         fy = torch.fft.fftfreq(self.Hp, device=device)
         fx = torch.fft.rfftfreq(self.Wp, device=device)
@@ -78,6 +87,30 @@ class RowCanvas(T.Canvas):
 
     def to_px(self, x, y):
         return super().to_px(x, y - self.y0)
+
+
+def clip_frames(frames, path=CLIP_PATH):
+    """Yields (content frame, its 1280x720 BGR picture). Clip frame c - 1 is content frame c (reference/README.md)."""
+    W, H = round(T.TW * CLIP), round(T.TH * CLIP)
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", path, "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
+                         stdout=subprocess.PIPE)
+    for i in range(max(frames, default=0)):
+        buf = p.stdout.read(W * H * 3)
+        if len(buf) < W * H * 3:
+            sys.exit(f"{path} ends before frame {i}")
+        if i + 1 in frames:
+            yield i + 1, np.frombuffer(buf, np.uint8).reshape(H, W, 3)
+    p.kill()
+
+
+def soften(img, sigma):
+    """Small Gaussian blur of [C, H, W] with repeated edges; a few shifted sums are faster than a convolution here."""
+    r = max(1, math.ceil(3 * sigma))
+    k = M.gauss1d(sigma, 2 * r + 1, img.device).tolist()
+    x = F.pad(img[None], (r, r, r, r), mode="replicate")[0]
+    H, W = img.shape[-2:]
+    x = sum(k[i] * x[:, i:i + H] for i in range(2 * r + 1))
+    return sum(k[i] * x[:, :, i:i + W] for i in range(2 * r + 1))
 
 
 def bspline_matrix(n_ctrl: int, n_out: int) -> np.ndarray:
@@ -124,15 +157,16 @@ class Smooth:
         self.knot = knot
         self.look = look
         self.look_t = T.look_tensors(look, self.dev)
-        rows = np.nonzero((bgr.max(2) > 4).sum(1) > 2)[0]
-        self.y0 = max(0, (rows[0] - 32) // 8 * 8)
-        self.y1 = min(T.TH, -(-(rows[-1] + 32) // 8) * 8)
-        self.ref = M.RefFrame(np.ascontiguousarray(bgr[self.y0:self.y1]), self.dev)
-        self.ref_low = F.avg_pool2d(self.ref.rgb, 8)
+        rows = np.nonzero((bgr.max(2) > 4).sum(1) > 2)[0] / CLIP
+        self.y0 = max(0, int(rows[0] - 32) // 24 * 24)        # 24 trace px = 32 clip px
+        self.y1 = min(T.TH, -(-int(rows[-1] + 33) // 24) * 24)
+        crop = slice(round(self.y0 * CLIP), round(self.y1 * CLIP))
+        self.ref = M.RefFrame(np.ascontiguousarray(bgr[crop]), self.dev)
+        self.ref_low = F.avg_pool2d(self.ref.rgb, LOW)
         self.strands = []
         self.hz = np.full((math.ceil(T.TH / HAZE_CELL), math.ceil(T.TW / HAZE_CELL)), 1e-3, np.float32)
         self.cv = {}
-        self.keep = None if mask is None else torch.tensor(mask[self.y0:self.y1])     # False = hidden from the fit
+        self.keep = None if mask is None else torch.tensor(mask[crop])     # False = hidden from the fit
 
     def canvas(self, s):
         if s not in self.cv:
@@ -198,11 +232,11 @@ class Smooth:
         return h * seen
 
     def exposure(self, P, s, look_t):
-        """Light per channel in rows y0..y1, at s times the 960x540 scale."""
-        cv = self.canvas(s)
+        """Light per channel in rows y0..y1, at s times the clip's size."""
+        cv = self.canvas(s * CLIP)
         E = T.exposure(cv, self.vertices(P), look_t)
-        hz = F.interpolate(self.haze_grid(P)[None, None], size=(T.TH, T.TW), mode="bicubic", align_corners=False)
-        hz = hz[0, 0, self.y0:self.y1].clamp(min=0)
+        hz = F.interpolate(self.haze_grid(P)[None, None], size=(round(T.TH * CLIP), round(T.TW * CLIP)), mode="bicubic", align_corners=False)
+        hz = hz[0, 0, round(self.y0 * CLIP):round(self.y1 * CLIP)].clamp(min=0)
         if s > 1:
             hz = F.interpolate(hz[None, None], scale_factor=s, mode="nearest")[0, 0]
         return E + look_t["haze_rgb"].view(3, 1, 1) * hz
@@ -221,7 +255,8 @@ class Smooth:
     # -------------------------------------------------------- optimisation
     def render(self, P, s, look_t=None):
         lt = look_t or self.look_t
-        return T.downscale(T.tonemap(self.exposure(P, s, lt), lt["offset"]), s)
+        out = T.tonemap(self.exposure(P, s, lt), lt)
+        return T.downscale(soften(out, SOFT * s), s)
 
     def lit(self, out):
         m = torch.tensor(M.lit_mask(self.ref.ly_u8, M.quantize_bgr(out)[:, :, ::-1] @ np.array(M.LUMA)))
@@ -236,8 +271,8 @@ class Smooth:
         L_ = self.look_t
         if fit_look:
             L_ = {k: v.clone().requires_grad_(True) for k, v in self.look_t.items()}
-            g += [{"params": [L_["A"], L_["haze_rgb"]], "lr": 0.02 * lr}, {"params": [L_["sigma"], L_["soft_sigma"]], "lr": 0.01 * lr},
-                  {"params": [L_["offset"]], "lr": 0.0002 * lr}]
+            g += [{"params": [L_["A"], L_["haze_rgb"]], "lr": 0.02 * lr},
+                  {"params": [L_["offset"]], "lr": 0.0002 * lr}, {"params": [L_["contrast"]], "lr": 0.01 * lr}]
         opt = torch.optim.Adam(g)
         sch = torch.optim.lr_scheduler.LambdaLR(opt, lambda i: 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * i / iters)))
         lit = None
@@ -249,7 +284,7 @@ class Smooth:
                 out = torch.where(self.keep, out, self.ref.rgb)
             n = lit.sum()
             ssim = (M.ssim_map(self.ref.ly, M.luma(out)) * lit).sum() / n
-            low, ref_low = F.avg_pool2d(out, 8), self.ref_low    # layout and glow, in 8 px cells
+            low, ref_low = F.avg_pool2d(out, LOW), self.ref_low    # layout and glow
             color = 1 - (low - ref_low).abs().sum() / torch.maximum(low, ref_low).sum()
             m = {"ssim": ssim, "color": color}
             L = (1 - ssim) + 0.7 * (1 - color)
@@ -270,19 +305,18 @@ class Smooth:
             if fit_look:
                 with torch.no_grad():
                     L_["A"].clamp_(min=0)
-                    L_["sigma"].clamp_(min=0.5)
-                    L_["soft_sigma"].clamp_(min=0.8)
                     L_["haze_rgb"].clamp_(min=0)
                     L_["offset"].clamp_(0, 0.05)
+                    L_["contrast"].clamp_(1, 3)
         self.store(P)
         if fit_look:
             self.look_t = {k: v.detach() for k, v in L_.items()}
         return {k: float(v.detach()) for k, v in m.items()}
 
     # -------------------------------------------------------- new strands
-    def deconvolve(self, rgb, E0, iters=60):
+    def deconvolve(self, rgb, E0, iters=40):
         """Sharp non-negative line drawing of what E0 does not explain yet."""
-        cv, lt = self.canvas(1), self.look_t
+        cv, lt = self.canvas(CLIP), self.look_t
         p, tgt = cv.pad, rgb / 255
         L = torch.zeros(cv.Hp, cv.Wp, requires_grad=True)
         gh = [cv.gauss_hat(v) for v in lt["sigma"]]
@@ -290,8 +324,9 @@ class Smooth:
         opt = torch.optim.Adam([L], lr=0.1)
         for it in range(iters):
             E = E0 + cv.crop(torch.fft.irfft2(torch.fft.rfft2(L) * K, s=(cv.Hp, cv.Wp)))
-            out = 1 - torch.exp(-E) - lt["offset"]
+            out = 1 - torch.exp(-E.clamp(min=1e-6) ** lt["contrast"]) - lt["offset"]
             out = torch.where((out < 0) & (tgt <= 0), tgt, out)
+            out = soften(out, SOFT)
             loss = ((out - tgt) ** 2).sum() + 0.0005 * L.clamp(min=0).sum()
             opt.zero_grad()
             loss.backward()
@@ -305,15 +340,16 @@ class Smooth:
             E0 = self.exposure(self.params(), 1, self.look_t)
         rgb = self.ref.rgb
         if self.keep is not None:                      # nothing to trace where hidden
-            rgb = torch.where(self.keep, rgb, T.tonemap(E0, self.look_t["offset"]))
-        L = self.deconvolve(rgb, E0)
+            rgb = torch.where(self.keep, rgb, T.tonemap(E0, self.look_t))
+        L = self.deconvolve(rgb, E0) * CLIP            # light per trace px of line
         runs = I.trace(L, tau=tau, lam=0.01, max_strands=max_strands, min_gain=min_gain, erase_r=erase_r, min_len=8,
-                       max_jump=40)
+                       max_jump=53)
         n = 0
         Ln = L.numpy()
         for r in runs:
             x, y = r["xs"].astype(float), r["rows"].astype(float)
             b = np.array([Ln[max(0, int(v) - 1):int(v) + 2, int(q)].sum() for q, v in zip(x, y)]) * 0.3
+            x, y = ((v - (CLIP - 1) / 2) / CLIP for v in (x, y))
             c = controls_from_path(x, y + self.y0, np.clip(b, 0.015, 1.5), np.full(len(x), 0.3), self.knot)
             if c is not None:
                 self.strands.append(c)
@@ -331,7 +367,7 @@ class Smooth:
                 out.append({k: v[a:b] for k, v in s.items()})
         self.strands = out
 
-    def fit(self, fit_look=False, fine=40, verbose=False):
+    def fit(self, fit_look=False, fine=FINE, verbose=False):
         t0 = time.time()
         for mx, gain, tau, er, it in ROUNDS:
             n = self.add(mx, gain, tau, er)
@@ -369,10 +405,10 @@ class Smooth:
 
 # ------------------------------------------------------------------ driver
 def fit_one(job):
-    c, out, fit_look = job
+    (c, bgr), out, fit_look = job
     torch.set_num_threads(1)
     t0 = time.time()
-    f = Smooth(cv2.imread(os.path.join(REF_DIR, f"{c:04d}.png")), LOOK).fit(fit_look=fit_look)
+    f = Smooth(bgr, LOOK).fit(fit_look=fit_look)
     f.save(c, out, {"time": time.time() - t0})
     return f"c{c:04d}: {len(f.strands)} strands, {f.numbers()} numbers, {time.time() - t0:.0f}s"
 
@@ -383,7 +419,7 @@ def main():
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--out", default=T.TRACE_DIR)
     ap.add_argument("--jobs", type=int, default=1, help="drawings fitted at the same time, one CPU core each")
-    ap.add_argument("--fit-look", action="store_true", help="fit the look per drawing instead of using LOOK")
+    ap.add_argument("--fit-look", action="store_true", help="fit the look (all but the line widths) per drawing instead of using LOOK")
     ap.add_argument("--skip-done", action="store_true", help="keep drawings already in --out (resume)")
     args = ap.parse_args()
     frames = CONTENT if args.all else [T.content_index(f) for f in args.frames or []]
@@ -393,7 +429,7 @@ def main():
     with open(os.path.join(args.out, "look.json"), "w") as f:
         json.dump(LOOK, f, indent=1)
     with multiprocessing.get_context("spawn").Pool(args.jobs) as pool:
-        for line in pool.imap_unordered(fit_one, [(c, args.out, args.fit_look) for c in frames]):
+        for line in pool.imap_unordered(fit_one, ((f, args.out, args.fit_look) for f in clip_frames(frames))):
             print(line, flush=True)
 
 

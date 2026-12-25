@@ -25,7 +25,7 @@ const TW = 960, TH = 540;
 const MAX_TAPS = 128;       // uniform array size of the blur shaders
 const TILE = 8;             // tile side in trace px
 const MAX_BIN = 16;         // largest bin side in trace px
-const SOFT_MIN = 3;         // layers 1 and 2 are binned while their blur stays >= this many bins
+const SOFT_MIN = 2.5;         // layers 1 and 2 are binned while their blur stays >= this many bins
 
 // Instanced tile rectangles, in pixels of the padded canvas / uDiv.
 const VS_RECT = `#version 300 es
@@ -196,6 +196,7 @@ uniform mat3 uM;          // E = uM * K   (uM[k][c] = A_kc * n_k)
 uniform vec3 uMsum;       // sum_k A_kc n_k
 uniform vec3 uHazeRGB;
 uniform float uOffset;
+uniform float uContrast;
 uniform int uPad;
 uniform int uH;
 uniform int uD;
@@ -228,7 +229,7 @@ void main() {
   ivec2 p = ivec2(x + uPad, y + uPad);
   ${lit ? 'vec3 K = texelFetch(uK, p, 0).rgb + up(uSoft, uD1, p);' : ''}
   vec3 E = ${lit ? 'uM * K + ' : ''}uMsum * up(uLow, uD, p).r + uHazeRGB * haze(ivec2(x, y));
-  vec3 v = clamp(255.0 * (1.0 - exp(-max(E, 0.0)) - uOffset), 0.0, 255.0);
+  vec3 v = clamp(255.0 * (1.0 - exp(-pow(max(E, 1e-6), vec3(uContrast))) - uOffset), 0.0, 255.0);
   o = vec4(floor(v + 0.5) / 255.0, 1.0);
 }`;
 
@@ -601,6 +602,7 @@ export class TraceRenderer {
       gl.uniform3f(u.uMsum, ...Ms);
       gl.uniform3f(u.uHazeRGB, ...look.haze_rgb);
       gl.uniform1f(u.uOffset, look.offset);
+      gl.uniform1f(u.uContrast, look.contrast ?? 1);      // packs made before it had one
       gl.uniform1i(u.uPad, this.pad);
       gl.uniform1i(u.uH, this.H);
       gl.uniform1i(u.uD, D);

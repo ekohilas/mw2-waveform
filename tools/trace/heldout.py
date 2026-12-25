@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import subprocess
 import sys
 
 import cv2
@@ -32,24 +31,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, ROOT)
 from src import traces as T  # noqa: E402
 from tools.trace.fit import CONTENT  # noqa: E402
+from tools.trace.smooth import CLIP_PATH, clip_frames  # noqa: E402
 
 SEEN, FULL = (960, 540), (1280, 720)
-
-
-def clip_luma(path, frames):
-    """{content frame: 720p luma}. Clip frame c - 1 is content frame c (reference/README.md)."""
-    want = {c - 1: c for c in frames}
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", path, "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
-                         stdout=subprocess.PIPE)
-    out, size = {}, FULL[0] * FULL[1] * 3
-    for i in range(max(want) + 1):
-        buf = p.stdout.read(size)
-        if len(buf) < size:
-            break
-        if i in want:
-            out[want[i]] = luma(np.frombuffer(buf, np.uint8).reshape(FULL[1], FULL[0], 3))
-    p.kill()
-    return out
 
 
 def luma(bgr):
@@ -82,7 +66,7 @@ def compare(clip, big):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--traces", default=T.TRACE_DIR)
-    ap.add_argument("--clip", default=os.path.join(ROOT, "reference", "teaser-waveform.mp4"))
+    ap.add_argument("--clip", default=CLIP_PATH)
     ap.add_argument("--frames", type=int, nargs="+", default=CONTENT[::8])
     args = ap.parse_args()
     if not os.path.exists(args.clip):
@@ -91,7 +75,8 @@ def main():
     cv = T.Canvas(4, device=torch.device("cpu"))
     look = T.look_tensors(T.load_look(args.traces), cv.device)
     rows = []
-    for c, clip in clip_luma(args.clip, frames).items():
+    for c, bgr in clip_frames(frames, args.clip):
+        clip = luma(bgr)
         m = compare(clip, T.render_trace(c, cv, look, args.traces))
         rows.append(list(m.values()))
         print(f"c{c:04d}  " + "  ".join(f"{k} {v:.3f}" for k, v in m.items()), flush=True)

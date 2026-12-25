@@ -23,7 +23,7 @@ Frame model (all lengths in 960x540 "trace" px; render scale s = 2 at 1080p):
   horizontal line of b = 1 gets E_peak = sum_k A_kc), computed with FFTs.
 * plus a low-res haze layer (bicubic-upsampled grid, own RGB tint) for
   smudges/blobs/ghost sheets, added to E.
-* output = 255 * (1 - exp(-E) - offset), clipped.
+* output = 255 * (1 - exp(-E^contrast) - offset), clipped.
 """
 from __future__ import annotations
 
@@ -65,13 +65,14 @@ DEFAULT_LOOK = {
     "offset": 2.0 / 255.0,
     "haze_rgb": [0.3, 1.0, 0.12],
     "haze_step": 8,               # haze grid cell (trace px)
+    "contrast": 1.0,              # exponent on the exposure; above 1, strokes get harder edges
 }
 
 
 def look_tensors(look: dict, device) -> dict:
     t = lambda v: torch.tensor(v, dtype=torch.float32, device=device)
     return {"sigma": t(look["sigma"]), "A": t(look["A"]), "soft_sigma": t(look["soft_sigma"]),
-            "offset": t(look["offset"]), "haze_rgb": t(look["haze_rgb"])}
+            "offset": t(look["offset"]), "contrast": t(look.get("contrast", 1.0)), "haze_rgb": t(look["haze_rgb"])}
 
 
 # ------------------------------------------------------------------ strands
@@ -167,7 +168,7 @@ class Canvas:
     def __init__(self, scale: int = 2, pad: int = None, device=None):
         self.s = scale
         self.device = device or default_device()
-        self.H, self.W = TH * scale, TW * scale
+        self.H, self.W = round(TH * scale), round(TW * scale)
         self.pad = pad if pad is not None else int(math.ceil(3.2 * 7.6 * scale))
         Hp, Wp = self.H + 2 * self.pad, self.W + 2 * self.pad
         # FFT-friendly sizes
@@ -234,9 +235,10 @@ def exposure(cv: Canvas, strands: dict, look: dict, haze=None):
     return E
 
 
-def tonemap(E, offset):
-    """RGB 0..255 float (unquantised)."""
-    return (255.0 * (1.0 - torch.exp(-E.clamp(min=0)) - offset)).clamp(0, 255)
+def tonemap(E, look):
+    """RGB 0..255 float (unquantised). look: tensors from look_tensors()."""
+    E = E.clamp(min=1e-6) ** look["contrast"]
+    return (255.0 * (1.0 - torch.exp(-E) - look["offset"])).clamp(0, 255)
 
 
 def downscale(img, s):
@@ -297,7 +299,7 @@ def render_trace(c: int, cv: Canvas, look_t: dict, d: str = TRACE_DIR) -> np.nda
     with torch.no_grad():
         E = exposure(cv, pack(strands, cv.device), look_t,
                      torch.tensor(haze, device=cv.device) if haze.size else None)
-        img = tonemap(E, look_t["offset"])
+        img = tonemap(E, look_t)
     rgb = img.permute(1, 2, 0).cpu().numpy()
     return np.ascontiguousarray(np.clip(rgb[:, :, ::-1] + 0.5, 0, 255).astype(np.uint8))
 
