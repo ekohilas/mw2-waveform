@@ -1,0 +1,28 @@
+name: phone-once
+on:
+  push:
+    branches: [claude/project-thread-vv3zv7]
+permissions: {}
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@main
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@main
+        with:
+          node-version: 22
+      - run: node tests/phone/measure.mjs --device "iPhone 15" --ios 26 --network 3.5g-hspa-plus-good still=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/
+        if: always()
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+      - run: node tests/phone/measure.mjs --device "iPhone 15" --ios 26 --network 3.5g-hspa-plus-good story=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/
+        if: always()
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
