@@ -1,6 +1,6 @@
 // Speed of the published pages on a real iPhone. See docs/phone-tests.md.
 //   node tests/phone/measure.mjs --check              # account and phones only
-//   node tests/phone/measure.mjs --device "iPhone 15" --ios 26 story=URL parts=URL ...
+//   node tests/phone/measure.mjs --device "iPhone 15" --ios 26 story=URL ...
 // story=URL scrolls through a story page; still=URL watches it from the top;
 // parts=URL runs phonetest.html.
 import fs from 'node:fs';

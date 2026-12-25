@@ -1,47 +1,56 @@
 name: phone
 
+# Started by hand, because every run uses up BrowserStack testing time.
 on:
-  push:
-    branches:
-      - claude/project-thread-vv3zv7
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: Pages to measure, as story=URL, still=URL or parts=URL, separated by spaces.
+        default: story=https://ekohilas.github.io/mw2-waveform/
+        required: true
+      device:
+        description: iPhone model.
+        default: iPhone 15
+        required: true
+      ios:
+        description: iOS version.
+        default: "26"
+        required: true
+      network:
+        description: Slower connection, e.g. 3.5g-hspa-plus-good (7 Mbit/s). Empty for full speed.
+        default: ""
 
 # Default to no permissions for safety and clarity.
 permissions: {}
 
 concurrency:
-  # One phone at a time: the BrowserStack plan is small.
+  # One phone at a time, so that a run can't use up the plan.
   group: phone
 
 jobs:
   phone:
     runs-on: ubuntu-latest
     # Prevents a stuck phone from using up the plan.
-    timeout-minutes: 20
+    timeout-minutes: 15
     permissions:
       # Permits actions/checkout.
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@main
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@main
         with:
           node-version: 22
-      - run: >-
-          node tests/phone/measure.mjs --device "iPhone 12" --ios 17 parts=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/webgl2/phonetest.html story=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/
-        if: always()
+      # No npm ci: nothing but this repo's code runs next to the access key.
+      - run: |
+          set -f   # no wildcards in the page addresses
+          node tests/phone/measure.mjs --device "$DEVICE" --ios "$IOS" ${NETWORK:+--network "$NETWORK"} $PAGES
         env:
-          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
-          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
-      - run: >-
-          node tests/phone/measure.mjs --device "iPhone 15" --ios 26 parts=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/webgl2/phonetest.html parts=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/webgl2/phonetest.html
-        if: always()
-        env:
-          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
-          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
-      - run: >-
-          node tests/phone/measure.mjs --device "iPhone 15" --ios 26 --network 3.5g-hspa-plus-good still=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/
-        if: always()
-        env:
+          # As variables, so that their text can't become part of the script.
+          PAGES: ${{ inputs.pages }}
+          DEVICE: ${{ inputs.device }}
+          IOS: ${{ inputs.ios }}
+          NETWORK: ${{ inputs.network }}
           BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
           BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
