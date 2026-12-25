@@ -67,17 +67,24 @@ export function parsePack(buf) {
   return { meta, buf, base, byC, size };
 }
 
+const kept = {};
+/** Working memory of at least n numbers, reused so that playback leaves less to clean up. */
+function scratch(name, n) {
+  if (!kept[name] || kept[name].length < n) kept[name] = new Float64Array(Math.max(n, 8192));
+  return kept[name];
+}
+
 /** Undo fold() of pack_traces.py for each strand: n[k] numbers whose
  *  differences, or differences of differences (order 2), were stored. */
-function unfold(low, high, n, order) {
-  const out = new Uint16Array(low.length);
+function unfold(low, high, n, order, name) {
+  const out = scratch(name, low.length);
   for (let k = 0, i = 0; k < n.length; k++) {
     let v = 0, d = 0;
     for (const end = i + n[k]; i < end; i++) {
       const z = low[i] | high[i] << 8, e = z >> 1 ^ -(z & 1);
       d = order === 2 ? d + e : e;
       v += d;
-      out[i] = v;                                // wraps at 2^16
+      out[i] = v &= 0xffff;
     }
   }
   return out;
@@ -127,16 +134,19 @@ function enlarger(a, b) {
 
 /** The haze grid (gh x gw) enlarged to h x w; 0 outside rows r0..r1. */
 function enlargeHaze(grid, gh, gw, h, w, [r0, r1]) {
-  const X = enlarger(gw, w), Y = enlarger(gh, h), out = new Float32Array(h * w), wide = new Float64Array(gh * w);
-  for (let r = 0; r < gh; r++) for (let i = 0; i < w; i++) {
-    let v = 0;
-    for (let k = 4 * i; k < 4 * i + 4; k++) v += X.w[k] * grid[r * gw + X.at[k]];
-    wide[r * w + i] = v;
+  const out = new Float32Array(h * w);
+  if (r0 === r1) return out;
+  const { at: xa, w: xw } = enlarger(gw, w), { at: ya, w: yw } = enlarger(gh, h);
+  const wide = scratch('wide', gh * w);
+  for (let r = ya[4 * r0]; r <= ya[4 * r1 - 1]; r++) for (let i = 0, k = 0, g = r * gw, o = r * w; i < w; i++, k += 4) {
+    wide[o + i] = xw[k] * grid[g + xa[k]] + xw[k + 1] * grid[g + xa[k + 1]] + xw[k + 2] * grid[g + xa[k + 2]] + xw[k + 3] * grid[g + xa[k + 3]];
   }
-  for (let r = r0; r < r1; r++) for (let i = 0; i < w; i++) {
-    let v = 0;
-    for (let k = 4 * r; k < 4 * r + 4; k++) v += Y.w[k] * wide[Y.at[k] * w + i];
-    out[r * w + i] = Math.max(v, 0);
+  for (let r = r0; r < r1; r++) {
+    const k = 4 * r, a = ya[k] * w, b = ya[k + 1] * w, c = ya[k + 2] * w, d = ya[k + 3] * w, wa = yw[k], wb = yw[k + 1], wc = yw[k + 2], wd = yw[k + 3];
+    for (let i = 0, o = r * w; i < w; i++) {
+      const v = wa * wide[a + i] + wb * wide[b + i] + wc * wide[c + i] + wd * wide[d + i];
+      out[o + i] = v > 0 ? v : 0;
+    }
   }
   return out;
 }
@@ -149,7 +159,7 @@ function decodeCurves({ meta, buf }, fr) {
   let at = fr.start + 8 * S;
   const bytes = (count) => { at += count; return new Uint8Array(buf, at - count, count); };
   const x0 = bytes(N), y0 = bytes(N), b0 = bytes(N), cu = bytes(N), h0 = bytes(gh * gw);
-  const cx = unfold(x0, bytes(N), n, 1), cy = unfold(y0, bytes(N), n, 2), cb = unfold(b0, bytes(N), n, 2), h1 = bytes(gh * gw);
+  const cx = unfold(x0, bytes(N), n, 1, 'x'), cy = unfold(y0, bytes(N), n, 2, 'y'), cb = unfold(b0, bytes(N), n, 2, 'b'), h1 = bytes(gh * gw);
 
   const x = new Float32Array(total), y = new Float32Array(total), b = new Float32Array(total), u = new Float32Array(total);
   const pos = 1 / meta.q_scale, off = meta.q_off, light = 1 / meta.b_scale, width = 2 / 255;
@@ -160,18 +170,26 @@ function decodeCurves({ meta, buf }, fr) {
       }
       continue;
     }
-    for (let r = skip[k]; r < skip[k] + lens[k]; r++, i++) {
-      const s = r * (n[k] - 3) / (m[k] - 1), j = Math.min(Math.floor(s), n[k] - 4), p = c + j;
-      weights(s, j, n[k]);
-      const w0 = W[0], w1 = W[1], w2 = W[2], w3 = W[3];
+    const step = (n[k] - 3) / (m[k] - 1), last = n[k] - 4;
+    for (let r = skip[k], end = r + lens[k]; r < end; r++, i++) {
+      const s = r * step, j = Math.min(s | 0, last), p = c + j;
+      let w0, w1, w2, w3;
+      if (j > 1 && j < last - 1) {               // away from the ends, all spans have the same weights
+        const t = s - j, q = 1 - t;
+        w0 = q * q * q / 6; w3 = t * t * t / 6;
+        w1 = 2 / 3 - t * t * (1 - t / 2); w2 = 1 - w0 - w1 - w3;
+      } else {
+        weights(s, j, n[k]);
+        w0 = W[0]; w1 = W[1]; w2 = W[2]; w3 = W[3];
+      }
       x[i] = (w0 * cx[p] + w1 * cx[p + 1] + w2 * cx[p + 2] + w3 * cx[p + 3]) * pos - off;
       y[i] = (w0 * cy[p] + w1 * cy[p + 1] + w2 * cy[p + 2] + w3 * cy[p + 3]) * pos - off;
       b[i] = (w0 * cb[p] + w1 * cb[p + 1] + w2 * cb[p + 2] + w3 * cb[p + 3]) * light;
       u[i] = (w0 * cu[p] + w1 * cu[p + 1] + w2 * cu[p + 2] + w3 * cu[p + 3]) * width;
     }
   }
-  const grid = new Float64Array(gh * gw);
-  for (let i = 0; i < grid.length; i++) grid[i] = (h0[i] | h1[i] << 8) / meta.haze_scale;
+  const grid = scratch('grid', gh * gw), dark = 1 / meta.haze_scale;
+  for (let i = 0; i < gh * gw; i++) grid[i] = (h0[i] | h1[i] << 8) * dark;
   return { c: fr.c, lens, x, y, b, u, haze: enlargeHaze(grid, gh, gw, h, w, fr.haze_rows), hazeW: w, hazeH: h, look: { ...meta.look, ...fr.look } };
 }
 
