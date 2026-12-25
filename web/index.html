@@ -67,31 +67,30 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
     <div class="figure">0.88</div>
     <p>correlation between loudness and activity on screen</p>
   </section>
-  <section data-glow="0" data-zoom="1.25">
+  <section data-glow="0" data-zoom="1.25" data-dim="0.5">
     <h2>Every picture becomes a set of strands</h2>
     <p>Each one is traced into curves with their own position, brightness and width. The computer redraws the picture from those curves, compares it with the original, and nudges the curves until the two agree.</p>
-    <div class="figure">3.7 hours</div>
-    <p>to fit all 270 pictures</p>
+    <div class="figure">24</div>
+    <p>strands in a typical picture</p>
     <p class="behind">Behind this text: the strands on their own, before any light.</p>
   </section>
   <section>
     <h2>Light is added up, not painted</h2>
     <p>Strands add light wherever they cross, much like a long exposure. Green saturates first, then red, then blue. That's why a faint strand stays deep green while a bright crossing turns almost white.</p>
-    <div class="figure">0.982</div>
+    <div class="figure">0.92</div>
     <p>similarity to the original in the lit areas (SSIM, where 1 is identical)</p>
     <p class="behind">Behind this text: the same strands with their brightness, colour and glow.</p>
   </section>
   <section data-zoom="2.2">
     <h2>Your browser is drawing it now</h2>
     <p>There's no video file behind this text. Curves have no fixed resolution, so your graphics card draws the strands at a size that suits your screen, up to 4K.</p>
-    <div class="figure">1.9 million</div>
+    <div class="figure">264,000</div>
     <p>points of light in the heaviest pictures</p>
-    <p class="behind">Behind this text: the same close-up as at the start, drawn sharp.</p>
+    <p class="behind">Behind this text: the same close-up as at the start, without the softening.</p>
   </section>
-  <section data-ghosts="1" data-dim="0.75">
+  <section>
     <h2>It copies the look, not the recipe</h2>
     <p>The curves reproduce what each picture shows. They don't explain the code that first made it: how the strands move, how they interact, or where the ghostly shapes come from. That part is still open.</p>
-    <p class="behind">Behind this text: only the strands that blur into ghostly shapes.</p>
   </section>
   <footer>
     <h2>See every line</h2>
@@ -116,10 +115,10 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smooth = (t) => t * t * (3 - 2 * t);
 
-// What each screen shows: data-glow, data-ghosts and data-soft (stages.js),
+// What each screen shows: data-glow and data-soft (stages.js),
 // data-zoom, and data-dim, the brightness behind the text. The rest show the
 // finished picture.
-const FINISHED = { glow: 1, ghosts: 0, zoom: 1, soft: 0, dim: 0.28 };
+const FINISHED = { glow: 1, zoom: 1, soft: 0, dim: 0.28 };
 const screens = [...document.querySelectorAll('header, section, footer')].map((el) => {
   const look = { ...FINISHED };
   for (const k in look) if (el.dataset[k]) look[k] = +el.dataset[k];
@@ -177,7 +176,7 @@ async function start() {
   const has = (i) => pack && pack.has(contentIndex(Math.min(LAST, i)));
   function show() {
     const c = contentIndex(frame), s = Math.min(most, fittingScale()), half = halfWidth();
-    const key = [c, s, half, view.glow, view.ghosts, view.soft].join();
+    const key = [c, s, half, view.glow, view.soft].join();
     if (key === shown || !has(frame) || !renderer) return;    // content frames are held 2 output frames
     if (s !== scale) { renderer.setScale(scale = s); ticks = spent = 0; }
     renderer.render(cropFrame(stageFrame(decodeFrame(pack, c), view), 480 - half - 1, 480 + half + 1));

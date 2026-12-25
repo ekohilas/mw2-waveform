@@ -18,22 +18,17 @@ function soften(look, by) {
  * A copy of `fr` part of the way through the re-creation.
  *   glow    0: thin, pale strands of even brightness, 1: the finished picture.
  *           Brightness, colour and width come in first, then the haze.
- *   ghosts  0: the finished picture, 1: only the strands wide enough to blur
- *           into soft shapes
  *   soft    0: as sharp as the renderer draws, 1: about as soft as 720p
  * Strand width u runs from 0 (sharp) through 1 (soft) to 2 (wide glow).
  */
-export function stageFrame(fr, { glow = 1, ghosts = 0, soft = 0 }) {
+export function stageFrame(fr, { glow = 1, soft = 0 }) {
   if (soft > 0) fr = { ...fr, look: soften(fr.look, SOFT_SIGMA * soft) };
-  if (glow >= 1 && ghosts <= 0) return fr;
+  if (glow >= 1) return fr;
   const n = fr.b.length, b = new Float32Array(n), u = new Float32Array(n);
-  const lit = clamp01(glow / 0.7), hazeGain = clamp01((glow - 0.5) / 0.5) * (1 - ghosts);
+  const lit = clamp01(glow / 0.7), hazeGain = clamp01((glow - 0.5) / 0.5);
   for (let i = 0; i < n; i++) {
-    const w = fr.u[i], wide = clamp01((w - 0.7) / 0.6);
-    // Wide glow drawn as a thin line would be a stroke that isn't in the picture.
-    const bare = Math.min(1, 1.5 * fr.b[i]) * (1 - wide);
-    u[i] = w * lit;
-    b[i] = mix(bare, fr.b[i], lit) * mix(1, 1.6 * wide, ghosts);
+    u[i] = fr.u[i] * lit;
+    b[i] = mix(Math.min(1, 3 * fr.b[i]), fr.b[i], lit);
   }
   const look = { ...fr.look, A: fr.look.A.map((rgb) => rgb.map((v, c) => mix(BARE[c], v, lit))) };
   return { ...fr, b, u, look, haze: hazeGain === 1 ? fr.haze : fr.haze.map((h) => h * hazeGain) };

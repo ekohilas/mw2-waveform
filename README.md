@@ -33,9 +33,14 @@ https://github.com/user-attachments/assets/31d172bf-0020-4b7c-8d95-98a52c842233
 
 | render | command | fine SSIM | score |
 |---|---|---|---|
-| per-frame inverse rendering, 1080p H.264 | `python -m src.traces --score` | **0.982** | **0.985** |
-| per-frame inverse rendering, 4K AV1 | `python -m src.traces --scale 4 --codec libsvtav1 --out out/traces_4k_av1.mp4 --score` | 0.981 | 0.984 |
+| smooth lines (current), 1080p, no codec | see `docs/smooth-lines.md` | **0.920** | **0.963** |
+| one free point per pixel column (overfit, replaced), 1080p, no codec | see `docs/inverse.md` | 0.984 | 0.986 |
 | parametric style-only renderer (baseline) | `python -m src.render` | 0.429 | 0.666 |
+
+The older fit scores higher because it copied the 960×540 pictures it is scored
+on. In 4K it drew zig-zags, and on detail it had not been fitted to it did worse
+than leaving that detail out (R² −0.11, against 0.12 now). The video above still
+shows the older fit.
 
 Full history, one row per scored commit: `SCORES.md`.
 
@@ -47,7 +52,7 @@ Full history, one row per scored commit: `SCORES.md`.
 - The fitted traces in `out/traces/` (vector strands, haze grids, per-frame
   look) are committed and may be distributed, e.g. shipped to a browser
   player. They are regenerated from a local copy of the source by
-  `tools/trace/fit.py`. Other derived data in `out/` (extracted audio,
+  `tools/trace/smooth.py`. Other derived data in `out/` (extracted audio,
   renders) stays gitignored.
 
 ## Setup
@@ -59,13 +64,13 @@ tools/extract_ref.sh            # reference/teaser-waveform.mp4 -> ref/frames/00
 
 ## Reproduce
 ```
-.venv/bin/python -m tools.trace.fit --all --fit-look      # fit all 270 content frames -> out/traces/ (~3.7 h on MPS)
-.venv/bin/python -m tools.trace.fit --report              # per-second summary of the fits
+.venv/bin/python -m tools.trace.smooth --all --jobs 4     # fit all 270 drawings -> out/traces/ (~1 h 45 min on 4 CPU cores)
+.venv/bin/python -m tools.trace.heldout                   # check them on detail the fit never saw
 .venv/bin/python -m src.traces --score                    # 1080p -> out/traces.mp4 (~1 min), then score
 .venv/bin/python -m src.traces --scale 4 --codec libsvtav1 --out out/traces_4k_av1.mp4   # 4K AV1 (~2.5 min)
 .venv/bin/python -m src.traces --still 251                # one frame -> out/trace_still_0251.png
 ```
-See `docs/inverse.md` for long runs (restarting the fitter every few frames).
+An interrupted fit goes on with `--skip-done`.
 
 Live in the browser (WebGL2, see `docs/web-webgl2.md`):
 ```
@@ -96,7 +101,8 @@ Calibration baselines:
 | `docs/analysis.md` | measured spec of the look: line profile, colour model, timing (29.97 fps content, each image held 2 frames), events |
 | `docs/renderer.md` | the parametric style-only renderer (`src/render.py`) and its scene format |
 | `docs/audio.md` | why the waveform is **not** driven by the trailer's audio; the envelope prior it does give |
-| `docs/inverse.md` | per-frame inverse rendering: model, loss, fitting, results, limits |
+| `docs/smooth-lines.md` | the current fit: how the old one overfit, the test that shows it, the simpler model, results, limits |
+| `docs/inverse.md` | the older per-frame inverse rendering: model, loss, fitting, results, limits |
 | `docs/web-webgl2.md` | live WebGL2 trace player in the browser: pack format, passes, fidelity vs `src/traces.py`, performance |
 | `docs/look-tests.md` | tests that fail when a change alters how the player's animation looks |
 | `docs/speed-tests.md` | tests that fail when a change makes the player's animation slower |
@@ -109,7 +115,7 @@ Calibration baselines:
 | `src/encode.py` | ffmpeg sinks: H.264 or 10-bit SVT-AV1, BT.709 tv-range, optional level compensation; PNG dirs |
 | `src/render.py`, `waveform.py`, `frame.py`, `raster.py`, `events.py`, `params/` | parametric renderer |
 | `src/fit/` | fitting tools for the parametric renderer |
-| `tools/trace/` | inverse-rendering fitter, torch metrics (validated against the scorer), pipeline check |
+| `tools/trace/` | fitters (`smooth.py`, current; `fit.py`, older), check on unseen detail (`heldout.py`), torch metrics (validated against the scorer), pipeline check |
 | `tools/analysis/`, `tools/audio/` | measurement scripts behind `docs/analysis.md` and `docs/audio.md` |
 | `tools/score.py`, `tools/extract_ref.sh` | scorer and reference extraction |
 | `web/index.html`, `web/stages.js` | the site's front page: scrolling story of how it was made, over the live waveform |
@@ -118,11 +124,11 @@ Calibration baselines:
 | `tests/speed/`, `tests/lib/` | speed tests for the player (`npm run test:speed`) and the harness that opens it |
 
 ## Known issues
-- Frame 251 (and possibly others) has a small magenta speck on the tallest
-  peak: the per-frame colour fit is unconstrained and can push green below
-  red/blue in very bright spots.
-- The needle-pair frames (~17.7 s, worst content frame 345 at fine SSIM 0.95)
-  are under-traced: strands are functions y(x), so near-vertical strokes a
-  few pixels apart are hard to represent.
+- The faintest wisps are missing, the hottest spots are pale green instead of
+  white, and lines are a little softer than in the clip (`docs/smooth-lines.md`).
+- Each drawing is fitted on its own, so the traces don't say how a line moves.
 - The level compensation was measured for 8-bit x264; the 10-bit AV1 render
   loses ~0.005 colour against the 1080p H.264 one.
+- That compensation depends on the ffmpeg build: on another machine (Linux) the
+  older traces scored 0.959 as H.264 instead of 0.985, so compare H.264 scores
+  only between renders made on the same machine.

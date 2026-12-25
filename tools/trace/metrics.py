@@ -34,13 +34,9 @@ def _sym_pad(x, p):
 
 def uniform7(x):
     """7x7 mean filter, [N, C, H, W], symmetric borders (separable)."""
-    p = 3
-    xp = _sym_pad(x, p)
-    k = torch.full((1, 1, 1, 7), 1 / 7, device=x.device, dtype=x.dtype)
-    C = x.shape[1]
-    y = F.conv2d(xp.reshape(-1, 1, *xp.shape[-2:]), k)
-    y = F.conv2d(y, k.transpose(-1, -2))
-    return y.reshape(x.shape)
+    xp = _sym_pad(x, 3)
+    y = sum(xp[..., i:xp.shape[-2] - 6 + i, :] for i in range(7))
+    return sum(y[..., i:y.shape[-1] - 6 + i] for i in range(7)) / 49
 
 
 def ssim_map(a, b):
@@ -72,13 +68,15 @@ def _reflect101_pad(x, p):
 
 def gblur(x, sigma, ksize):
     """cv2.GaussianBlur-like (BORDER_REFLECT_101) of [C, H, W]."""
-    k = gauss1d(sigma, ksize, x.device)
     p = ksize // 2
-    C = x.shape[0]
     xp = _reflect101_pad(x[None], p)[0]
-    y = F.conv2d(xp[:, None], k.view(1, 1, 1, -1))
-    y = F.conv2d(y, k.view(1, 1, -1, 1))
-    return y[:, 0]
+    H, W = xp.shape[-2:]
+    # circular convolution on the padded image: the wrap-around stays in the padding
+    k = gauss1d(sigma, ksize, x.device)
+    ky = torch.fft.fft(torch.roll(F.pad(k, (0, H - ksize)), -p)).real
+    kx = torch.fft.rfft(torch.roll(F.pad(k, (0, W - ksize)), -p)).real
+    y = torch.fft.irfft2(torch.fft.rfft2(xp) * (ky[:, None] * kx[None, :]), s=(H, W))
+    return y[..., p:H - p, p:W - p]
 
 
 def lit_mask(ly_ref_u8: np.ndarray, ly_out_u8: np.ndarray) -> np.ndarray:
