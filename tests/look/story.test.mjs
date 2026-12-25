@@ -45,6 +45,7 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
   await page.clock.install({ time: 0 });
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForFunction(() => !document.getElementById('play').hidden);
+  await page.clock.pauseAt(600_000);             // or real time would pass as well, more of it on a busy machine
   // Only note what the page asks for, and when. The clock ticks every 16 ms.
   await page.evaluate(async () => {
     const { TraceRenderer } = await import('/web/webgl2/renderer.js');
