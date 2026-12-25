@@ -35,19 +35,19 @@
   },
   "4": {
     "mean": {
-      "draws": 12,
+      "draws": 15,
       "points": 127761,
-      "pixels": 11830678,
-      "blurReads": 246016380,
-      "uploadBytes": 301377
+      "pixels": 12105093,
+      "blurReads": 138580161,
+      "uploadBytes": 305266
     },
     "worst": {
-      "draws": 12,
+      "draws": 15,
       "points": 263978,
-      "pixels": 15178080,
-      "blurReads": 501938672,
-      "uploadBytes": 548624
+      "pixels": 15795744,
+      "blurReads": 282948272,
+      "uploadBytes": 559888
     },
-    "textureBytes": 139422496
+    "textureBytes": 144282496
   }
 }

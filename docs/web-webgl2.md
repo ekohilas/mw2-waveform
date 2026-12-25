@@ -102,7 +102,9 @@ geometry and the FFT's wrap-around periods are the same as in Python.
    `hypot(soft_sigma[0], σ_k)`, one channel per k. While the blur stays at
    least 3 bins wide, the layer is binned like the wide glow (mostly 2×2 at
    4K, never at 960×540).
-5. **Sharp strands (layer 0).** Blurred by the three σ_k at full resolution.
+5. **Sharp strands (layer 0).** Blurred by the three σ_k at full resolution,
+   except at 4K: there the wide one (2.2 trace px) is blurred in layer 1's 2×2
+   bins and added to that layer, which saves almost half of all blur reads.
    Equal σ_k, true for every fitted look (`σ[1] = σ[2]`), share one kernel.
 6. **Compose.** Crop the pad. Then `E = Σ_k A_kc n_k (sharp_k + soft_k +
    wide) + haze_rgb · haze`, with `n_k = √(2π) s · σ_k s`, the peak
@@ -159,8 +161,8 @@ Default quantised pack (`traces.bin`), same frames:
 | 4K | 5 | ≤ 0.024 | 64–71 dB | 0.9997–0.9999 | 0.9999–1.0000 | 0.9994–0.9997 | 0.9997–0.9998 |
 
 These two tables are for the traces before `docs/smooth-lines.md`. With the smooth
-lines and `traces.bin`, the same five frames differ by at most 3, 3 and 4 levels at
-960×540, 1080p and 4K (mean ≤ 0.020), with fine SSIM ≥ 0.9996.
+lines and `traces.bin`, the same five frames differ by at most 3, 3 and 5 levels at
+960×540, 1080p and 4K (mean ≤ 0.022), with fine SSIM ≥ 0.9996.
 
 Every 12th output frame (45 in all) was also compared at 960×540 with the
 player before it was optimised: at most 1 level apart.
@@ -206,11 +208,9 @@ Per pass at frame 421 on SwiftShader after the second round, 1080p / 4K: splat
 wide glow 7 / 19.
 
 Switching to the smooth lines (`docs/smooth-lines.md`) cut the points by 90 %. Timed
-against the version before, median of `tests/speed/compare.mjs`: 960×540 139 →
-62 ms, 1080p 375 → 246 ms, 4K 1036 → 921 ms (850 → 837 in a second run), JavaScript 4.3 →
-3.1 ms. At 4K the
-blurs now read 57 % more pixels, because the lines have a wider glow, so a real
-GPU may gain less there or lose a little. That has not been measured.
+against the version before, median of `tests/speed/compare.mjs`: 960×540 141 →
+61 ms, 1080p 367 → 238 ms, 4K 872 → 581 ms, JavaScript 3.8 → 2.5 ms. Not measured
+on a real GPU.
 
 **On a real GPU** (Apple M5, macOS 27.3, Chrome 159), GPU time per content frame
 during playback, five readings each: median 13.2 ms at 1080p (highest 16.1)
