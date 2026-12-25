@@ -75,6 +75,21 @@ def look_tensors(look: dict, device) -> dict:
             "offset": t(look["offset"]), "contrast": t(look.get("contrast", 1.0)), "haze_rgb": t(look["haze_rgb"])}
 
 
+TINT_CELL = 4                     # trace px per cell of the tint grid
+TINT_MAX = 2.0                    # largest tint, in factors of two
+
+
+def upsample(grid, size):
+    """[C, h, w] grid -> [C, H, W], bicubic, never negative."""
+    return F.interpolate(grid[None], size=size, mode="bicubic", align_corners=False)[0].clamp(min=0)
+
+
+def tint_gain(tint, size):
+    """[2, h, w] tint (log2 of red's and blue's gain) -> [3, H, W] gain of the lines' light."""
+    g = F.interpolate(tint[None], size=size, mode="bilinear", align_corners=False)[0]
+    return torch.exp2(torch.stack([g[0], torch.zeros_like(g[0]), g[1]]))
+
+
 # ------------------------------------------------------------------ strands
 def pchip_slopes(x, y, first, last):
     """PCHIP tangents dy/dx at each vertex of concatenated polylines.
@@ -208,11 +223,13 @@ def _good_size(n):
         m += 1
 
 
-def exposure(cv: Canvas, strands: dict, look: dict, haze=None):
+def exposure(cv: Canvas, strands: dict, look: dict, haze=None, tint=None):
     """Per-channel exposure [3, H, W] (RGB) for concatenated strands.
 
     strands: dict of tensors X, Y, B, U, first, last (see sample_strands).
-    haze: optional [h, w] non-negative grid (trace px / look haze_step cells)."""
+    haze: optional [h, w] non-negative grid (trace px / look haze_step cells)
+    coloured by haze_rgb, or [3, h, w] with its own colours. tint: optional
+    [2, h, w] grid that recolours the strands' light (tint_gain)."""
     Hp, Wp = cv.Hp, cv.Wp
     E = torch.zeros(3, cv.H, cv.W, device=cv.device)
     if strands is not None and strands["X"].numel() > 1:
@@ -228,10 +245,12 @@ def exposure(cv: Canvas, strands: dict, look: dict, haze=None):
             K = sum(look["A"][k, c] * gh[k] for k in range(len(gh)))
             chans.append(torch.fft.irfft2(Fl * K, s=(Hp, Wp)))
         E = cv.crop(torch.stack(chans))
+    if tint is not None:
+        E = E * tint_gain(tint, (cv.H, cv.W))
     if haze is not None:
-        hz = F.interpolate(haze[None, None], size=(cv.H, cv.W), mode="bicubic",
-                           align_corners=False)[0, 0].clamp(min=0)
-        E = E + look["haze_rgb"].view(3, 1, 1) * hz
+        if haze.dim() == 2:
+            haze = look["haze_rgb"].view(3, 1, 1) * haze
+        E = E + upsample(haze, (cv.H, cv.W))
     return E
 
 
@@ -253,14 +272,15 @@ def frame_path(c: int, d: str = TRACE_DIR) -> str:
     return os.path.join(d, f"c{c:04d}.npz")
 
 
-def save_trace(path: str, strands_np: list, haze: np.ndarray, info: dict = None):
+def save_trace(path: str, strands_np: list, haze: np.ndarray, info: dict = None, tint=None):
     """strands_np: list of dicts with x, y, b, u arrays (trace px)."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     lens = np.array([len(s["x"]) for s in strands_np], np.int32)
     cat = lambda k: (np.concatenate([s[k] for s in strands_np]).astype(np.float32)
                      if strands_np else np.zeros(0, np.float32))
     np.savez_compressed(path, lens=lens, x=cat("x"), y=cat("y"), b=cat("b"), u=cat("u"),
-                        haze=haze.astype(np.float32), info=json.dumps(info or {}))
+                        haze=haze.astype(np.float32), info=json.dumps(info or {}),
+                        **({} if tint is None else {"tint": tint.astype(np.float32)}))
 
 
 def load_trace(path: str):
@@ -268,7 +288,7 @@ def load_trace(path: str):
     lens = d["lens"]
     offs = np.concatenate([[0], np.cumsum(lens)])
     strands = [{k: d[k][offs[i]:offs[i + 1]] for k in ("x", "y", "b", "u")} for i in range(len(lens))]
-    return strands, d["haze"], json.loads(str(d["info"]))
+    return strands, d["haze"], json.loads(str(d["info"])), d["tint"] if "tint" in d else None
 
 
 def pack(strands_np: list, device) -> dict:
@@ -293,12 +313,13 @@ def load_look(d: str = TRACE_DIR) -> dict:
 
 def render_trace(c: int, cv: Canvas, look_t: dict, d: str = TRACE_DIR) -> np.ndarray:
     """BGR uint8 frame at the canvas resolution for content frame c."""
-    strands, haze, info = load_trace(frame_path(c, d))
+    strands, haze, info, tint = load_trace(frame_path(c, d))
     if "look" in info:                       # per-frame look (fit with --fit-look)
         look_t = look_tensors(info["look"], cv.device)
+    grid = lambda a: torch.tensor(a if a.ndim == 2 else a.transpose(2, 0, 1), device=cv.device)
     with torch.no_grad():
         E = exposure(cv, pack(strands, cv.device), look_t,
-                     torch.tensor(haze, device=cv.device) if haze.size else None)
+                     grid(haze) if haze.size else None, None if tint is None else grid(tint))
         img = tonemap(E, look_t)
     rgb = img.permute(1, 2, 0).cpu().numpy()
     return np.ascontiguousarray(np.clip(rgb[:, :, ::-1] + 0.5, 0, 255).astype(np.uint8))

@@ -314,7 +314,7 @@ class Smooth:
         return {k: float(v.detach()) for k, v in m.items()}
 
     # -------------------------------------------------------- new strands
-    def deconvolve(self, rgb, E0, iters=40):
+    def deconvolve(self, rgb, E0, iters=40, price=0.0005):
         """Sharp non-negative line drawing of what E0 does not explain yet."""
         cv, lt = self.canvas(CLIP), self.look_t
         p, tgt = cv.pad, rgb / 255
@@ -327,7 +327,7 @@ class Smooth:
             out = 1 - torch.exp(-E.clamp(min=1e-6) ** lt["contrast"]) - lt["offset"]
             out = torch.where((out < 0) & (tgt <= 0), tgt, out)
             out = soften(out, SOFT)
-            loss = ((out - tgt) ** 2).sum() + 0.0005 * L.clamp(min=0).sum()
+            loss = ((out - tgt) ** 2).sum() + price * L.clamp(min=0).sum()
             opt.zero_grad()
             loss.backward()
             opt.step()
