@@ -207,7 +207,8 @@ wide glow 7 / 19.
 
 Switching to the smooth lines (`docs/smooth-lines.md`) cut the points by 90 %. Timed
 against the version before, median of `tests/speed/compare.mjs`: 960×540 139 →
-62 ms, 1080p 375 → 246 ms, 4K 1036 → 921 ms, JavaScript 4.3 → 3.1 ms. At 4K the
+62 ms, 1080p 375 → 246 ms, 4K 1036 → 921 ms (850 → 837 in a second run), JavaScript 4.3 →
+3.1 ms. At 4K the
 blurs now read 57 % more pixels, because the lines have a wider glow, so a real
 GPU may gain less there or lose a little. That has not been measured.
 
