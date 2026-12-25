@@ -1,0 +1,54 @@
+name: phone
+
+# Started by hand, because every run uses up BrowserStack testing time.
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: Pages to measure, as story=URL or still=URL, separated by spaces.
+        default: story=https://ekohilas.github.io/mw2-waveform/
+        required: true
+      network:
+        description: Slower connection, e.g. 3.5g-hspa-plus-good (7 Mbit/s). Empty for full speed.
+        default: ""
+      rest:
+        description: Seconds to stay at the top before scrolling (story only).
+        default: "0"
+      passes:
+        description: How many times to scroll through, 24 s each (story only).
+        default: "2"
+
+# Default to no permissions for safety and clarity.
+permissions: {}
+
+concurrency:
+  # One phone at a time, so that a run can't use up the plan.
+  group: phone
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    # Prevents a stuck phone from using up the plan.
+    timeout-minutes: 15
+    permissions:
+      # Permits actions/checkout.
+      contents: read
+    steps:
+      - uses: actions/checkout@main
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@main
+        with:
+          node-version: 22
+      # No npm ci: nothing but this repo's code runs next to the access key.
+      - run: |
+          set -f   # no wildcards in the page addresses
+          node tests/phone/measure.mjs --rest "$REST" --passes "$PASSES" ${NETWORK:+--network "$NETWORK"} $PAGES
+        env:
+          # As variables, so that their text can't become part of the script.
+          PAGES: ${{ inputs.pages }}
+          NETWORK: ${{ inputs.network }}
+          REST: ${{ inputs.rest }}
+          PASSES: ${{ inputs.passes }}
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
