@@ -27,8 +27,7 @@ and adds what still made the player look different from the clip.
 
 The fit compares with the 1280×720 clip after softening the drawing like the clip,
 as `smooth.py` does. Zig-zags can't come back: the old lines don't move, and
-the wisps are splines with four times fewer control points per px than would be
-needed for one.
+a wisp has only one control point per 20 px.
 
 ## In the player
 
@@ -36,7 +35,23 @@ Compose reads the tint from a 240×135 texture that the sampler enlarges, one
 read per pixel. The haze passes work on three channels instead of one. There are no new
 passes. The bare-strands stage of the story page fades the tint in with the light.
 
-RESULTS
+## Results
+
+"Before" is `smooth.py` alone, at 1280×720 with the clip's softness, every third drawing:
+
+| | before | now | clip |
+|---|---|---|---|
+| difference from the clip, share of its light | 18.3 % | 15.9 % | 0 |
+| colour error of the lit parts (red and blue relative to green) | 0.081 | 0.063 | 0 |
+| white pixels per drawing (all channels over 235) | 207 | 341 | 398 |
+
+* **Likeness test** (960×540, all drawings): 0.9707 on average. The accepted score
+  was 0.9624; that gain includes the sharper lines.
+* **Motion**, 16 drawings in a row: from one to the next the picture changes by 3.34
+  levels on average, 3.49 in the clip, and the two changes correlate at 0.966 (before:
+  0.959). In the faint parts, 0.79 (before: 0.76). So the wisps don't add flicker.
+* **Per drawing:** 32 lines and 68 wisps on average.
+* **Download:** 5.9 MB with gzip, 4.1 MB with the lines alone. Wisps are most of that.
 
 ## What it still gets wrong
 

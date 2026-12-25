@@ -42,7 +42,7 @@ score gets worse than the accepted one in
 `tests/look/reference/clip-likeness.json`. Better is always fine.
 
 The score is `score` of `tools/score.py`, ported to JavaScript in
-`tests/look/clip.mjs`: 1 is identical, and the average today is 0.9624 (0.9825 before
+`tests/look/clip.mjs`: 1 is identical, and the average today is 0.9707 (0.9825 before
 `docs/smooth-lines.md`, whose traces copied the clip more closely but overfit). It may
 drop by 0.002 for any one drawing and by 0.0005 on average
 (`tests/look/likeness.mjs`).

@@ -33,7 +33,8 @@ https://github.com/user-attachments/assets/31d172bf-0020-4b7c-8d95-98a52c842233
 
 | render | command | fine SSIM | score |
 |---|---|---|---|
-| smooth lines (current), 1080p, no codec | see `docs/smooth-lines.md` | **0.920** | **0.963** |
+| smooth lines, 1080p, no codec | see `docs/smooth-lines.md` | 0.920 | 0.963 |
+| sharper lines, colours and wisps (current), 960×540 in the player | see `docs/colour-and-wisps.md` | **0.945** | **0.971** |
 | one free point per pixel column (overfit, replaced), 1080p, no codec | see `docs/inverse.md` | 0.984 | 0.986 |
 | parametric style-only renderer (baseline) | `python -m src.render` | 0.429 | 0.666 |
 
