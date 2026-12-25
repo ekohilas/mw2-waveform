@@ -41,8 +41,9 @@ Full history, one row per scored commit: `SCORES.md`.
 
 ## Rules
 - The full source video, extracted frames and audio never get committed
-  (`*.mkv`, `*.wav`, `ref/` are gitignored). The one exception is
-  `reference/teaser-waveform.mp4`: only the frames being re-created, no audio.
+  (`*.mkv`, `*.wav`, `ref/` are gitignored). The only exceptions are
+  the two trimmed clips in `reference/`, which hold just the frames being
+  re-created: one silent, one with the matching stretch of audio.
 - The fitted traces in `out/traces/` (vector strands, haze grids, per-frame
   look) are committed and may be distributed, e.g. shipped to a browser
   player. They are regenerated from a local copy of the source by
