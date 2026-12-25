@@ -5,7 +5,7 @@
 
 Needs only numpy. web/data/traces.bin is committed so the player works
 straight from a checkout; re-run and commit it only when out/traces/
-changes (each new version adds ~34 MB to the history). The float32 pack
+changes (each new version adds ~13 MB to the history). The float32 pack
 stays gitignored.
 
 Layout (little endian):
