@@ -28,7 +28,8 @@ runs:
         DESTINATION: ${{ inputs.build_destination_path }}
       run: |
         mkdir -p "$DESTINATION/data"
-        cp web/index.html web/stages.js web/poster.jpg "$DESTINATION/"
+        # original.mp4 is a link to the clip in reference/; cp copies the clip.
+        cp web/index.html web/stages.js web/poster.jpg web/original.mp4 "$DESTINATION/"
         cp -r web/webgl2 "$DESTINATION/webgl2"
         # Reordered losslessly, so that the host's gzip makes it smaller.
         node tools/web/compact_pack.mjs web/data/traces.bin "$DESTINATION/data/traces.bin"

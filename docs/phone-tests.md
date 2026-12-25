@@ -38,11 +38,13 @@ the log and in the run's summary.
 | `network` | a slower connection, such as `3.5g-hspa-plus-good` (7 Mbit/s) or `4g-lte-good` (18 Mbit/s) |
 | `rest` | seconds to stay at the top before scrolling |
 | `passes` | how many times to scroll through, 24 s each; 2 by default |
+| `at` | where to photograph the page, as shares of it scrolled: `0,0.5` is the top and the middle |
 
 | page | what it does |
 |---|---|
 | `story=URL` | scrolls through the story page |
 | `still=URL` | watches it for 60 s from its first picture, without scrolling |
+| `look=URL` | photographs it at the places in `at`; the pictures are in the run's `phone-pictures` artifact |
 
 It needs the repository secrets `BROWSERSTACK_USERNAME` and
 `BROWSERSTACK_ACCESS_KEY`, which only workflow runs can read.
