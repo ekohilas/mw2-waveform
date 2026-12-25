@@ -85,3 +85,12 @@ test('a drawing does not depend on what was drawn before it', async () => {
   assertSame('redrawn-after-another-size', await capture(fresh, 101), want);
   await fresh.close();
 });
+
+test('a slice of a drawing is the middle of the whole drawing', async () => {
+  const page = await open(2), width = 360;
+  const whole = await capture(page, 421, [(960 - width) / 2 * 2, 0, width * 2, 1080]);
+  await page.evaluate((w) => window.player.renderer.setScale(2, w), width);
+  const slice = await capture(page, 421);
+  await page.evaluate(() => window.player.renderer.setScale(2));
+  assertSame('slice', slice, whole);
+});

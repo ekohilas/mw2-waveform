@@ -54,7 +54,7 @@ uniform sampler2D uVert;     // (x, y, pchip slope, b)
 uniform sampler2D uVertU;    // u
 uniform isampler2D uIdx;     // segment of every IDX_STEP-th sample, + end
 uniform float uScale;
-uniform float uOfs;          // (s - 1) / 2 + pad
+uniform vec2 uOfs;           // (s - 1) / 2 + pad, less the left edge of the part drawn
 uniform vec2 uSize;
 flat out vec2 vPos;
 flat out vec3 vMass;
@@ -169,12 +169,13 @@ const FS_HAZE = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D uHaze;
-uniform float uW;
+uniform float uW;            // width of the whole picture
+uniform float uX0;           // left edge of the part drawn
 out vec4 o;
 ${CUBIC}
 void main() {
   ivec2 hs = textureSize(uHaze, 0);
-  float s = gl_FragCoord.x * float(hs.x) / uW - 0.5, f = floor(s);
+  float s = (gl_FragCoord.x + uX0) * float(hs.x) / uW - 0.5, f = floor(s);
   float acc = 0.0;
   for (int i = -1; i <= 2; i++) {
     int xx = clamp(int(f) + i, 0, hs.x - 1);
@@ -330,13 +331,19 @@ export class TraceRenderer {
     this.targets = null;
   }
 
-  /** Allocate buffers for render scale s (1, 2, 4 = 960x540, 1080p, 4K). */
-  setScale(s) {
-    if (this.s === s && this.targets) return;
+  /**
+   * Allocate buffers for render scale s (1, 2, 4 = 960x540, 1080p, 4K). With a
+   * width (trace px), only that much of the middle of the picture is drawn, and
+   * the canvas is that much narrower. Strands past its padding are ignored.
+   */
+  setScale(s, width = TW) {
+    if (this.s === s && this.width === width && this.targets) return;
     this._free();
     const gl = this.gl;
     this.s = s;
-    this.W = TW * s; this.H = TH * s;
+    this.width = width;
+    this.x0 = (TW - width) / 2 * s;
+    this.W = width * s; this.H = TH * s;
     this.pad = Math.ceil(3.2 * 7.6 * s);
     this.Wp = goodSize(this.W + 2 * this.pad);
     this.Hp = goodSize(this.H + 2 * this.pad);
@@ -470,6 +477,7 @@ export class TraceRenderer {
     const low = this._low('wide', D, gl.R32F), lowT = this._low('wideT', D, gl.R32F);
     const SL = binned(S1, D);
     const wideH = [gaussTaps(SL, low.w, tapRadius(SL))], wideV = [gaussTaps(SL, low.h, tapRadius(SL))];
+    const ofsY = (s - 1) / 2 + this.pad, ofsX = ofsY - this.x0;
     // tiles each pass has to draw
     const tl = this.tile, nc = this.cols, nr = this.rows;
     const rects = (m, clip, d) => tileRects(m, nc, nr, tl, clip, d);
@@ -480,7 +488,7 @@ export class TraceRenderer {
     const whole = view(this.Wp, this.Hp);
     const edge = D1 > 1 ? D1 : 0;         // the bilinear upsample reads one more bin
     const reach = (taps, d) => Math.ceil(Math.max(...taps.map((t) => t.length)) * d / tl);
-    const [m0, m1, m2] = layerTiles(fr, s, (s - 1) / 2 + this.pad, tl, nc, nr);
+    const [m0, m1, m2] = layerTiles(fr, s, ofsX, ofsY, tl, nc, nr);
     const lineH = dilate(m0, nc, nr, reach(lineTaps, 1), 0), lineV = dilate(lineH, nc, nr, 0, reach(lineTaps, 1));
     const softH = dilate(m1, nc, nr, reach(softTaps, D1), 0), softV = dilate(softH, nc, nr, 0, reach(softTaps, D1));
     const glowH = glow ? dilate(m0, nc, nr, reach(glowTaps, D1), 0) : null;
@@ -520,7 +528,7 @@ export class TraceRenderer {
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.up.idx.tex);
       gl.uniform1i(u.uIdx, 3);
       gl.uniform1f(u.uScale, s);
-      gl.uniform1f(u.uOfs, (s - 1) / 2 + this.pad);
+      gl.uniform2f(u.uOfs, ofsX, ofsY);
       gl.uniform2f(u.uSize, this.Wp, this.Hp);
       gl.enable(gl.BLEND);
       gl.blendEquation(gl.FUNC_ADD);
@@ -568,7 +576,8 @@ export class TraceRenderer {
     gl.viewport(0, 0, hz.w, hz.h);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.hazeTex);
     gl.uniform1i(this.progHaze.u.uHaze, 0);
-    gl.uniform1f(this.progHaze.u.uW, this.W);
+    gl.uniform1f(this.progHaze.u.uW, TW * s);
+    gl.uniform1f(this.progHaze.u.uX0, this.x0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // ---- compose
