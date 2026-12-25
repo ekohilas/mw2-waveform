@@ -1,5 +1,10 @@
 # Inverse rendering: per-frame vector strands
 
+> **Superseded.** These fits overfit: in 4K, thick lines turned into zig-zags.
+> `out/traces/` now comes from `tools/trace/smooth.py`, see
+> `docs/smooth-lines.md`. The renderer and the tracing described here are still
+> in use; the loss, the per-frame looks and the results are the old fit's.
+
 Frame-accurate re-creation by fitting, for every one of the 270 content
 frames, a set of vector strands (plus a soft haze layer) through a
 differentiable copy of the frame model, directly on the scorer's metric.

@@ -9,12 +9,13 @@
 //   soft     SPLAT.g summed in D1 x D1 bins, blur by hypot(soft_sigma[0],
 //            sigma_k), k = r,g,b: layer 1's pre-blur and line kernel in one
 //   line     SPLAT.r blurred by sigma_k                 -> K (into SPLAT)
+//            (kernels wide enough for layer 1's bins are added to soft instead)
 //   haze     bicubic upsample, x axis only
 //   compose  crop, E_c = sum_k A_kc n_k (K_k + soft_k + wide) + haze (y axis), tonemap
 // The soft and line passes only draw the tiles that strands can reach
 // (tiles.js); everything else stays at the cleared zero.
-// Layer 2's soft_sigma[1] is 20-180 trace px, so applying sigma_k (< 1 px)
-// after it is skipped.
+// Layer 2 is one blur for all k: soft_sigma[1] is much wider than the sigma_k
+// that follow it, so their average width stands in for them.
 
 import { TAIL_EPS, gaussTaps, kernelTaps, tapRadius, goodSize } from './kernels.js';
 import { buildSegments, TEX_W, IDX_STEP } from './strands.js';
@@ -24,7 +25,7 @@ const TW = 960, TH = 540;
 const MAX_TAPS = 128;       // uniform array size of the blur shaders
 const TILE = 8;             // tile side in trace px
 const MAX_BIN = 16;         // largest bin side in trace px
-const SOFT_MIN = 3;         // layer 1 is binned while its blur stays >= this many bins
+const SOFT_MIN = 3;         // layers 1 and 2 are binned while their blur stays >= this many bins
 
 // Instanced tile rectangles, in pixels of the padded canvas / uDiv.
 const VS_RECT = `#version 300 es
@@ -367,7 +368,7 @@ export class TraceRenderer {
   }
 
   /** Blur src into dst along dir; taps = up to 3 kernels (r, g, b). */
-  _blur(src, dst, dir, taps, swz, rects, d = 1, wrap = false) {
+  _blur(src, dst, dir, taps, swz, rects, d = 1, wrap = false, add = false) {
     const gl = this.gl;
     const R = Math.max(...taps.map((t) => t.length)) - 1;
     // the padding is wide enough for the kernels in use; the clamp is a fallback
@@ -385,7 +386,9 @@ export class TraceRenderer {
     gl.uniform1i(u.uSrc, 0);
     gl.uniform2i(u.uDir, dir[0], dir[1]);
     gl.uniform1i(u.uR, R);
-    this._drawRects(u, dst, rects, d);
+    if (add) { gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE); }
+    this._drawRects(u, dst, rects, d, !add);
+    if (add) gl.disable(gl.BLEND);
   }
 
   /** Sum channel ch of SPLAT in d x d bins. */
@@ -445,7 +448,6 @@ export class TraceRenderer {
     const uniq = (f) => look.sigma.slice(0, nk).map((v, k) => (comp[k] === k ? f(v * s) : [0]));
     const fmtK = [gl.R16F, gl.RG16F, gl.RGBA16F][nk - 1];
     const one = (ch) => ch.repeat(nk), each = 'rgb'.slice(0, nk);
-    const lineTaps = uniq((v) => kernelTaps(v, this.Wp, eps));
     // binned layers: the box (D^2/12) and bilinear-upsample (D^2/6) variances
     // are taken out of the kernel
     const binned = (S, d) => Math.sqrt(Math.max(S * S - (d > 1 ? d * d / 4 : 0), 0.01)) / d;
@@ -453,9 +455,18 @@ export class TraceRenderer {
     let D1 = 1;
     while (D1 < MAX_BIN * s && S0 / (D1 * 2) >= this.softMin) D1 *= 2;
     const softTaps = uniq((v) => kernelTaps(binned(Math.hypot(S0, v), D1), this.Wp, eps));
-    const S1 = look.soft_sigma[1] * s;
+    // mean variance of the line kernels, weighted by the light each one adds
+    const light = look.sigma.map((v, k) => (look.A[k][0] + look.A[k][1] + look.A[k][2]) * v);
+    const lineVar = look.sigma.reduce((a, v, k) => a + light[k] * v * v, 0) / light.reduce((a, v) => a + v, 1e-9);
+    // where layer 1 is binned, so are the line kernels that are wide enough:
+    // they are blurred in the same bins and added to layer 1's result
+    const inBins = (v) => D1 > 1 && v / D1 >= this.softMin;
+    const lineTaps = uniq((v) => (inBins(v) ? [0] : kernelTaps(v, this.Wp, eps)));
+    const glowTaps = uniq((v) => (inBins(v) ? kernelTaps(binned(v, D1), this.Wp, eps) : [0]));
+    const glow = glowTaps.some((t) => t.length > 1);
+    const S1 = Math.sqrt(look.soft_sigma[1] ** 2 + lineVar) * s;
     let D = 1;
-    while (D < MAX_BIN * s && D * 2 <= S1 / 8) D *= 2;
+    while (D < MAX_BIN * s && S1 / (D * 2) >= this.softMin) D *= 2;
     const low = this._low('wide', D, gl.R32F), lowT = this._low('wideT', D, gl.R32F);
     const SL = binned(S1, D);
     const wideH = [gaussTaps(SL, low.w, tapRadius(SL))], wideV = [gaussTaps(SL, low.h, tapRadius(SL))];
@@ -472,6 +483,8 @@ export class TraceRenderer {
     const [m0, m1, m2] = layerTiles(fr, s, (s - 1) / 2 + this.pad, tl, nc, nr);
     const lineH = dilate(m0, nc, nr, reach(lineTaps, 1), 0), lineV = dilate(lineH, nc, nr, 0, reach(lineTaps, 1));
     const softH = dilate(m1, nc, nr, reach(softTaps, D1), 0), softV = dilate(softH, nc, nr, 0, reach(softTaps, D1));
+    const glowH = glow ? dilate(m0, nc, nr, reach(glowTaps, D1), 0) : null;
+    const glowV = glow ? dilate(glowH, nc, nr, 0, reach(glowTaps, D1)) : null;
     if (!this.hazeTex || this.hazeW !== fr.hazeW || this.hazeH !== fr.hazeH) {
       if (this.hazeTex) gl.deleteTexture(this.hazeTex);
       this.hazeTex = this._tex(fr.hazeW, fr.hazeH, gl.R32F);
@@ -516,12 +529,13 @@ export class TraceRenderer {
       gl.disable(gl.BLEND);
     }
     mark('splat');
-    // ---- layer 2: wide glow. The x pass skips rows without strands; both
-    // axes wrap around, so the y pass can bring any lit row into view.
-    const litRows = dilate(m2, nc, nr, nc, 0), wideView = view(D, D);
+    // ---- layer 2: wide strokes. One more bin than the kernel reaches, because
+    // compose reads the bins bilinearly.
+    const wideTiles = Math.ceil((tapRadius(SL) + 2) * D / tl);
+    const wideRows = dilate(m2, nc, nr, wideTiles, 0), wideAll = dilate(wideRows, nc, nr, 0, wideTiles), wideView = view(D, D);
     this._down(low, 2, rects(m2, whole, D), D);
-    this._blur(low, lowT, [1, 0], wideH, 'r', rects(litRows, [wideView[0], 0, wideView[2], this.Hp], D), D, true);
-    this._blur(lowT, low, [0, 1], wideV, 'r', rects(m2.fill(1), wideView, D), D, true);
+    this._blur(low, lowT, [1, 0], wideH, 'r', rects(wideRows, [wideView[0], 0, wideView[2], this.Hp], D), D, true);
+    this._blur(lowT, low, [0, 1], wideV, 'r', rects(wideAll, wideView, D), D, true);
     mark('wide');
     // ---- layer 1: soft strands
     const soft = this._low('soft', D1, fmtK), tmp = this._low('tmp', 1, fmtK);
@@ -531,6 +545,12 @@ export class TraceRenderer {
       this._down(soft, 1, rects(m1, whole, D1), D1);
       this._blur(soft, softT, [1, 0], softTaps, one('r'), rects(softH, softViewH, D1), D1);
       this._blur(softT, soft, [0, 1], softTaps, each, rects(softV, softView, D1), D1);
+      if (glow) {
+        const bins = this._low('glow', D1, gl.R16F);
+        this._down(bins, 0, rects(m0, whole, D1), D1);
+        this._blur(bins, softT, [1, 0], glowTaps, one('r'), rects(glowH, view(edge, edge + (radius(glowTaps) + 1) * D1), D1), D1);
+        this._blur(softT, soft, [0, 1], glowTaps, each, rects(glowV, softView, D1), D1, false, true);
+      }
     } else {
       this._blur(T.splat, tmp, [1, 0], softTaps, one('g'), rects(softH, softViewH));
       this._blur(tmp, soft, [0, 1], softTaps, each, rects(softV, softView));
@@ -559,6 +579,7 @@ export class TraceRenderer {
       Ms[c] += look.A[k][c] * n[k];
     }
     // tiles that neither strand blur reaches skip those two layers
+    if (glow) for (let i = 0; i < softV.length; i++) softV[i] |= glowV[i];
     const lit = dilate(softV, nc, nr, Math.ceil(2 * edge / tl), Math.ceil(2 * edge / tl));
     for (let i = 0; i < lit.length; i++) lit[i] |= lineV[i];
     for (const isLit of [0, 1]) {

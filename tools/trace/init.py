@@ -102,39 +102,49 @@ def ridge_maps(L: torch.Tensor, sigma: float = 1.2, cos_min: float = 0.85):
     return torch.tensor(out, device=L.device), torch.tensor(mass, device=L.device)
 
 
-def _dp_path(Q: torch.Tensor, lam: float, kappa: float, ylo: int, yhi: int):
+def _dp_path(Q: torch.Tensor, lam: float, kappa: float, ylo: int, yhi: int, max_jump: int = 0):
     """Best path restricted to rows [ylo, yhi). Q [ANG_BINS, H, W]: per-pixel
     gain for each path-direction bin (already minus tau). A transition
     (x, y) -> (x+1, y') collects the pixels of the vertical span between the
     rows (half in each column) from the bin of its direction atan(y' - y).
+
+    max_jump limits |y' - y| (0 = no limit); the time grows with it.
 
     Returns rows (int array, -1 where off) and the path gain."""
     dev = Q.device
     Hh = yhi - ylo
     W = Q.shape[2]
     S = torch.cat([torch.zeros(ANG_BINS, 1, W, device=dev), torch.cumsum(Q[:, ylo:yhi], 1)], 1)
-    yy = torch.arange(Hh, device=dev)
-    Y0 = yy[:, None].expand(Hh, Hh)                         # from row y
-    Y1 = yy[None, :].expand(Hh, Hh)                         # to row y'
-    K = _bin_of_dy(Y1 - Y0)
+    J = min(max_jump or Hh, Hh - 1)
+    dy = torch.arange(-J, J + 1, device=dev)
+    Y1 = torch.arange(Hh, device=dev)[None, :].expand(len(dy), Hh)      # to row y'
+    Yf = Y1 - dy[:, None]                                              # from row y
+    inside = (Yf >= 0) & (Yf < Hh)
+    Y0 = Yf.clamp(0, Hh - 1)
+    K = _bin_of_dy(dy)[:, None].expand_as(Y0)
     up = Y1 >= Y0
     mu = (Y0 + Y1) // 2
     md = (Y0 + Y1 + 1) // 2
     same = Y0 == Y1
     pen = lam * (torch.abs(Y1 - Y0) - 1).clamp(min=0).float()
+    pen = torch.where(inside, pen, torch.full_like(pen, float("inf")))
+    # flat indices into S[:, :, x]; y' > y: col x (y, m], col x+1 (m, y'];
+    # y' == y: col x+1 [y, y]; y' < y: col x [m, y), col x+1 [y', m)
+    at = lambda r: K * (Hh + 1) + r
+    xa, xb = at(torch.where(up, mu + 1, Y0)), at(torch.where(up, Y0 + 1, md))
+    na = at(torch.where(up, Y1 + 1, md))
+    nb = at(torch.where(up, torch.where(same, Y1, mu + 1), Y1))
     k0 = ANG_BINS // 2
+    S = S.permute(2, 0, 1).reshape(W, -1).contiguous()
     bp = torch.zeros(W, Hh, dtype=torch.long, device=dev)       # on-state predecessor row, -1 = off
     bpo = torch.zeros(W, dtype=torch.long, device=dev)          # off-state predecessor row, -1 = off
     V = Q[k0, ylo:yhi, 0] - kappa
     O = torch.zeros((), device=dev)
     for x in range(W - 1):
-        Sx, Sn = S[:, :, x], S[:, :, x + 1]
-        # y' > y: col x (y, m], col x+1 (m, y'];  y' == y: col x+1 [y, y]
-        g_up = (Sx[K, mu + 1] - Sx[K, Y0 + 1]) + (Sn[K, Y1 + 1] - Sn[K, torch.where(same, Y1, mu + 1)])
-        # y' < y: col x [m, y), col x+1 [y', m)
-        g_dn = (Sx[K, Y0] - Sx[K, md]) + (Sn[K, md] - Sn[K, Y1])
-        G = torch.where(up, g_up, g_dn) - pen
-        best, arg = (V[:, None] + G).max(0)
+        Sx, Sn = S[x], S[x + 1]
+        G = (Sx.take(xa) - Sx.take(xb)) + (Sn.take(na) - Sn.take(nb)) - pen
+        best, arg = (V.take(Y0) + G).max(0)
+        arg = torch.arange(Hh, device=dev) - dy[arg]
         enter = O + Q[k0, ylo:yhi, x + 1] - kappa
         te = enter > best
         bp[x + 1] = torch.where(te, torch.full_like(arg, -1), arg)
@@ -183,7 +193,7 @@ def path_pixels(xs, rows):
 
 def trace(L: torch.Tensor, tau: float = 0.03, lam: float = 0.005, kappa: float = 0.5,
           erase_r: int = 1, max_strands: int = 40, min_gain: float = 1.0, min_len: int = 6,
-          verbose=False):
+          max_jump: int = 0, verbose=False):
     """Greedy DP strand extraction from a core image L [540, 960] (device tensor).
 
     Returns a list of runs: dicts with integer columns xs and rows."""
@@ -198,7 +208,7 @@ def trace(L: torch.Tensor, tau: float = 0.03, lam: float = 0.005, kappa: float =
     runs = []
     for k in range(max_strands):
         Qk = Qb.masked_fill(torch.tensor(erased, device=L.device)[None], 0) - tau
-        rows, total = _dp_path(Qk, lam, kappa, ylo, yhi)
+        rows, total = _dp_path(Qk, lam, kappa, ylo, yhi, max_jump)
         if total < min_gain:
             break
         on = rows >= 0
