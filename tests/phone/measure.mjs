@@ -49,11 +49,13 @@ await withPhone({ ...phone, network: values.network }, 'speed', async (session) 
         results.push({ url, ...r });
         say(`${table(r.rows[0], r.rows.slice(1))}\n\n${r.status}\n\n\`\`\`\n${r.more}\n\`\`\`\n`);
       } else {
-        const passes = await (kind === 'still' ? measureStill : measureStory)(session, url);
-        results.push({ url, passes });
-        say(table(['Pass', 'Part of page', 'pictures/s', 'fps', 'worst ms', 'script ms', 'width', 'download done'],
+        const { passes, changes, lost } = await (kind === 'still' ? measureStill : measureStory)(session, url);
+        results.push({ url, passes, changes, lost });
+        say(table(['Pass', 'Part of page', 'pictures/s', 'fps', 'worst ms', 'script ms', 'canvas', 'download done'],
           passes.flatMap((rows, n) => rows.map((r, i) => [n + 1, `${i + 1} of ${rows.length}`, r.pictures.toFixed(1),
-            r.fps.toFixed(1), r.worst.toFixed(0), r.script.toFixed(1), r.width, r.loaded ? 'yes' : 'no']))) + '\n');
+            r.fps.toFixed(1), r.worst.toFixed(0), r.script.toFixed(1), r.size, r.loaded ? 'yes' : 'no']))) + '\n');
+        say(`Graphics cut off ${lost} times. Canvas sizes: ${changes.map((c) =>
+          `${c.size} at ${c.s.toFixed(1)} s (${Math.round(c.at * 100)} % down)`).join(', ')}\n`);
       }
     } catch (e) {
       // Keep what the other pages gave: phone time is scarce.

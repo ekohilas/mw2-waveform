@@ -13,10 +13,16 @@ export async function until(run, f, what, seconds) {
 // Runs in the page. The renderer draws its strands with one drawArrays(POINTS)
 // a picture, so counting those counts the pictures.
 function watch() {
-  const w = window.speedWatch = { pictures: 0, script: 0, width: 0 };
+  const w = window.speedWatch = { pictures: 0, script: 0, size: '', changes: [], lost: 0, at: 0, start: performance.now() };
+  // Capturing, because the event doesn't bubble and the page may swap its canvas.
+  document.addEventListener('webglcontextlost', () => w.lost++, true);
   const gl = WebGL2RenderingContext.prototype, draw = gl.drawArrays;
   gl.drawArrays = function (mode, ...rest) {
-    if (mode === this.POINTS) { w.pictures++; w.width = this.canvas.width; }
+    if (mode === this.POINTS) {
+      w.pictures++;
+      const size = `${this.canvas.width}x${this.canvas.height}`;
+      if (size !== w.size) w.changes.push({ s: (performance.now() - w.start) / 1000, at: w.at, size: w.size = size });
+    }
     return draw.call(this, mode, ...rest);
   };
   const raf = window.requestAnimationFrame.bind(window);
@@ -44,19 +50,30 @@ function scrollThrough(parts, seconds, still = false) {
     last = now;
     const i = Math.floor(at * parts);
     if (i !== rows.length - 1 || at >= 1) {
-      if (row) { row.pictures = w.pictures - row.p0; row.script = w.script - row.s0; row.width = w.width; row.loaded = loaded(); }
+      if (row) { row.pictures = w.pictures - row.p0; row.script = w.script - row.s0; row.size = w.size; row.loaded = loaded(); }
       if (at >= 1) { w.result = rows.map(({ p0, s0, ...r }) => r); return; }
       rows.push(row = { ticks: 0, ms: 0, worst: 0, p0: w.pictures, s0: w.script });
     }
+    w.at = still ? 0 : at;
     if (!still) scrollTo(0, at * (document.documentElement.scrollHeight - innerHeight));
     w.raf(step);
   };
   setTimeout(() => w.raf(step), still ? 0 : 1500);
 }
 
+// Runs in the page. A page that reloaded itself has lost the counters.
+function result() {
+  if (!window.speedWatch) throw new Error('the page reloaded itself');
+  return window.speedWatch.result;
+}
+
+/** Resolution changes (seconds since loading, share of the page scrolled) and
+ *  how often the graphics were cut off. */
+const events = (run) => run(() => ({ changes: window.speedWatch.changes, lost: window.speedWatch.lost }));
+
 const toRates = (rows) => rows.map((r) => ({
   pictures: r.pictures / r.ms * 1000, fps: r.ticks / r.ms * 1000, worst: r.worst,
-  script: r.pictures ? r.script / r.pictures : 0, width: r.width, loaded: r.loaded,
+  script: r.pictures ? r.script / r.pictures : 0, size: r.size, loaded: r.loaded,
 }));
 
 /** Stay at the top from the first picture on, where every new picture is the
@@ -66,19 +83,20 @@ export async function measureStill({ go, run }, url, { parts = 12, seconds = 60 
   await run(watch);
   await until(run, () => window.speedWatch.pictures > 0, 'Loading', 120);
   await run(scrollThrough, parts, seconds, true);
-  return [toRates(await until(run, () => window.speedWatch.result, 'Watching', seconds * 3 + 20))];
+  const rows = await until(run, result, 'Watching', seconds * 3 + 20);
+  return { passes: [toRates(rows)], ...await events(run) };
 }
 
 /** Scroll through the page `passes` times. Rates are per second, times in ms. */
-export async function measureStory({ go, run }, url, { passes = 2, parts = 8, seconds = 24 } = {}) {
+export async function measureStory({ go, run }, url, { passes = 2, parts = 16, seconds = 24 } = {}) {
   await go(url);
   await run(watch);
   await until(run, () => window.speedWatch.pictures > 0, 'Loading', 120);
   const out = [];
   for (let p = 0; p < passes; p++) {
     await run(scrollThrough, parts, seconds);
-    const rows = await until(run, () => window.speedWatch.result, 'Scrolling', seconds * 3 + 20);
+    const rows = await until(run, result, 'Scrolling', seconds * 3 + 20);
     out.push(toRates(rows));
   }
-  return out;
+  return { passes: out, ...await events(run) };
 }

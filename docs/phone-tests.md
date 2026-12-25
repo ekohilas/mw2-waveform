@@ -10,7 +10,7 @@ one to two minutes.
 
 | page | what it does |
 |---|---|
-| `story=URL` | scrolls through a story page twice, 24 s each |
+| `story=URL` | scrolls through a story page twice, 24 s each, and lists the resolutions it draws at |
 | `still=URL` | watches a story page for 60 s from its first picture, without scrolling |
 | `parts=URL` | runs `webgl2/phonetest.html`, on the PR 9 preview only |
 
