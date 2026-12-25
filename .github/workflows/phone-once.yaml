@@ -1,0 +1,31 @@
+name: phone-once
+on:
+  push:
+    branches: [claude/project-thread-vv3zv7]
+permissions: {}
+jobs:
+  phone:
+    strategy:
+      fail-fast: false
+      matrix:
+        args:
+          - story=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/
+          - --network 3.5g-hspa-plus-good story=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/
+          - --network 3.5g-hspa-plus-good still=https://ekohilas-mw2-waveform-preview-pr-9.surge.sh/
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@main
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@main
+        with:
+          node-version: 22
+      - run: node tests/phone/measure.mjs --check | grep -i mini || echo "no mini on offer"
+        env: &keys
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+      - run: node tests/phone/measure.mjs --device "iPhone 12" --ios 17 ${{ matrix.args }}
+        env: *keys
