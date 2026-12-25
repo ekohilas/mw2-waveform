@@ -241,7 +241,7 @@ measured there either.
   checked on a colour-managed display.
 - **Binned blurs.** Binning plus bilinear upsampling (wide glow, and soft
   strands at 1080p and 4K), and one average `σ_k` for the wide strokes, are
-  approximations. They cause the 2-level differences at 4K.
+  approximations. They cause the differences above.
 - **Frame rate.** There is no frame interpolation: content steps at
   29.97 fps.
 - **Headless crash.** One headless SwiftShader run of the multi-frame check
