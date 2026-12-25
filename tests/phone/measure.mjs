@@ -1,6 +1,6 @@
 // Speed of the published pages on a real iPhone. See docs/phone-tests.md.
 //   node tests/phone/measure.mjs --check              # account and phones only
-//   node tests/phone/measure.mjs --device "iPhone 15" story=URL parts=URL ...
+//   node tests/phone/measure.mjs --device "iPhone 15" --ios 26 story=URL parts=URL ...
 // story=URL scrolls through a story page; parts=URL runs phonetest.html.
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -9,7 +9,7 @@ import { measureStory, until } from './story.mjs';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { check: { type: 'boolean' }, device: { type: 'string', default: 'iPhone 15' }, out: { type: 'string' } },
+  options: { check: { type: 'boolean' }, device: { type: 'string', default: 'iPhone 15' }, ios: { type: 'string', default: '26' }, out: { type: 'string' } },
 });
 const say = (s) => {
   console.log(s);
@@ -24,8 +24,8 @@ if (values.check) {
   say(table(['iPhone', 'iOS'], phones.map((d) => [d.device, d.os_version])));
   process.exit();
 }
-const phone = phones.find((d) => d.device === values.device);
-if (!phone) throw new Error(`No ${values.device}. On offer: ${[...new Set(phones.map((d) => d.device))].join(', ')}`);
+const phone = phones.find((d) => d.device === values.device && d.os_version === values.ios);
+if (!phone) throw new Error(`No ${values.device} with iOS ${values.ios}. On offer: ${phones.map((d) => `${d.device} (${d.os_version})`).join(', ')}`);
 
 const results = [];
 await withPhone(phone, 'speed', async (session) => {
