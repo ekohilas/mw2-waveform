@@ -44,10 +44,14 @@ TINT_MAX = T.TINT_MAX
 TINT_STEPS = 4      # levels saved per factor of two
 COLOUR_ITERS = 40
 # (most new wisps, least gain, light a wisp must beat per px, px erased around it, iterations)
-ROUNDS = ((40, 0.015, 0.0007, 1, 30), (40, 0.01, 0.0005, 1, 40))
+ROUNDS = ((14, 0.05, 0.0015, 1, 30), (18, 0.04, 0.001, 1, 40))
+# wisps are gentle curves, and starting one costs little (kappa): one path finds many
+PATHS = {"lam": 0.0005, "kappa": 0.04, "max_jump": 10, "min_len": 14}
 WISP_PRICE = 1e-4   # price of light, lower than smooth.py's, which removes the faintest lines
 WISP_L1 = 5e-5      # the same, while looking for them
 WISP_KNOT = 10.0    # px of line per control point
+WISP_SEEN = 5       # smallest change of brightness a wisp must make, of 255 levels
+LAST_ITERS = 15
 WISP_MIN = 16       # shortest wisp, px
 
 
@@ -120,14 +124,38 @@ class Finish(S.Smooth):
         self.store(P)
         return float(L.detach())
 
+    def cut_unseen(self):
+        """Keep only the parts of wisps that change the picture by at least WISP_SEEN levels."""
+        if not self.strands:
+            return
+        lt = self.look_t
+        with torch.no_grad():
+            E = self.exposure(self.params(), 1, lt)[1].numpy()
+        # peak green light of a line of b = 1 in each width layer
+        s, A = lt["sigma"], lt["A"][:, 1]
+        peak = [float((A * s / torch.sqrt(s ** 2 + w ** 2)).sum()) for w in (0.0, *lt["soft_sigma"].tolist())]
+        level = lambda e: 255 * (1 - np.exp(-np.maximum(e, 1e-6) ** float(lt["contrast"])))
+        out = []
+        for w in self.strands:
+            col = np.clip(np.round(w["x"] * S.CLIP), 0, E.shape[1] - 1).astype(int)
+            row = np.clip(np.round((w["y"] - self.y0) * S.CLIP), 0, E.shape[0] - 1).astype(int)
+            e = E[row, col]
+            on = level(e) - level(e - w["b"] * np.interp(w["u"], [0, 1, 2], peak)) >= WISP_SEEN
+            on = np.convolve(on, np.ones(3), "same") > 0
+            for run in np.split(np.arange(len(on)), np.nonzero(np.diff(on))[0] + 1):
+                if on[run[0]] and len(run) >= 4 and np.hypot(np.diff(w["x"][run]), np.diff(w["y"][run])).sum() >= WISP_MIN:
+                    part = {k: v[run].copy() for k, v in w.items()}
+                    part["b"][[0, -1]] = 0.003                  # fade in and out
+                    out.append(part)
+        self.strands = out
+
     def fit(self):
         self.refine(COLOUR_ITERS)
         for mx, gain, tau, er, it in ROUNDS:
-            self.add(mx, gain, tau, er)
+            self.add(mx, gain, tau, er, **PATHS)
             self.refine(it)
-            self.prune(0.004)
-            self.strands = [s for s in self.strands
-                            if np.hypot(np.diff(s["x"]), np.diff(s["y"])).sum() >= WISP_MIN]
+            self.cut_unseen()
+        self.refine(LAST_ITERS)
         return self
 
     def result(self):

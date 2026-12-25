@@ -335,15 +335,15 @@ class Smooth:
                 L.clamp_(min=0)
         return cv.crop(L.detach())
 
-    def add(self, max_strands, min_gain, tau, erase_r):
+    def add(self, max_strands, min_gain, tau, erase_r, lam=0.01, kappa=0.5, max_jump=53, min_len=8):
         with torch.no_grad():
             E0 = self.exposure(self.params(), 1, self.look_t)
         rgb = self.ref.rgb
         if self.keep is not None:                      # nothing to trace where hidden
             rgb = torch.where(self.keep, rgb, T.tonemap(E0, self.look_t))
         L = self.deconvolve(rgb, E0) * CLIP            # light per trace px of line
-        runs = I.trace(L, tau=tau, lam=0.01, max_strands=max_strands, min_gain=min_gain, erase_r=erase_r, min_len=8,
-                       max_jump=53)
+        runs = I.trace(L, tau=tau, lam=lam, kappa=kappa, max_strands=max_strands, min_gain=min_gain, erase_r=erase_r,
+                       min_len=min_len, max_jump=max_jump)
         n = 0
         Ln = L.numpy()
         for r in runs:
