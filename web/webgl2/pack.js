@@ -63,8 +63,8 @@ export function parsePack(buf) {
   const byC = new Map();
   let size = base;
   for (const fr of meta.frames) {
-    const [gh, gw] = fr.haze_shape;
-    fr.end = base + fr.off.haze + gh * gw * (meta.dtype === 'f32' ? 4 : 2);   // haze is a frame's last array
+    const [th, tw] = fr.tint_shape;
+    fr.end = base + fr.off.tint + 2 * th * tw;             // the tint is a frame's last array
     size = Math.max(size, fr.end);
     byC.set(fr.c, fr);
   }
@@ -83,21 +83,22 @@ function readU16(pack, off, n, delta) {
   return v;
 }
 
-// Decoded strand arrays (Float32Array x, y, b, u; Uint32Array lens) and haze.
+// Decoded strand arrays (Float32Array x, y, b, u; Uint32Array lens), haze (RGBA
+// light per cell) and tint (Int8Array: log2 of the red and blue gain * tintSteps).
 export function decodeFrame(pack, c) {
   const { meta, buf, base } = pack;
   const fr = pack.byC.get(c);
   if (!fr) return null;
   const n = fr.n_verts, o = fr.off;
   const lens = new Uint32Array(buf, base + o.lens, fr.n_strands);
-  const [gh, gw] = fr.haze_shape;
-  let x, y, b, u, haze;
+  const [gh, gw] = fr.haze_shape, cells = gh * gw, [th, tw] = fr.tint_shape;
+  let x, y, b, u, hz;
   if (meta.dtype === 'f32') {
     x = new Float32Array(buf, base + o.x, n);
     y = new Float32Array(buf, base + o.y, n);
     b = new Float32Array(buf, base + o.b, n);
     u = new Float32Array(buf, base + o.u, n);
-    haze = new Float32Array(buf, base + o.haze, gh * gw);
+    hz = new Float32Array(buf, base + o.haze, 3 * cells);
   } else {
     const qx = readU16(pack, o.x, n, true), qy = readU16(pack, o.y, n, true);
     const qb = new Uint16Array(buf, base + o.b, n), qu = new Uint8Array(buf, base + o.u, n);
@@ -109,11 +110,12 @@ export function decodeFrame(pack, c) {
       b[i] = qb[i] * bs;
       u[i] = qu[i] * (2 / 255);
     }
-    const qh = readU16(pack, o.haze, gh * gw, false);
-    haze = new Float32Array(gh * gw);
-    for (let i = 0; i < qh.length; i++) haze[i] = halfToFloat(qh[i]);
+    hz = Float32Array.from(readU16(pack, o.haze, 3 * cells, false), halfToFloat);
   }
-  return { c, lens, x, y, b, u, haze, hazeW: gw, hazeH: gh, look: fr.look };
+  const haze = new Float32Array(4 * cells), planes = new Int8Array(buf, base + o.tint, 2 * th * tw), tint = new Int8Array(2 * th * tw);
+  for (let k = 0; k < 3; k++) for (let i = 0; i < cells; i++) haze[4 * i + k] = hz[k * cells + i];
+  for (let k = 0; k < 2; k++) for (let i = 0; i < th * tw; i++) tint[2 * i + k] = planes[k * th * tw + i];
+  return { c, lens, x, y, b, u, haze, hazeW: gw, hazeH: gh, tint, tintW: tw, tintH: th, tintSteps: meta.tint_steps, look: fr.look };
 }
 
 // Output frame i (59.94 fps) shows content frame c (29.97 fps, each held 2 frames).

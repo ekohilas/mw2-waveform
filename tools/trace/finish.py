@@ -41,7 +41,7 @@ from tools.trace.fit import CONTENT, isp  # noqa: E402
 
 TINT_CELL = T.TINT_CELL
 TINT_MAX = T.TINT_MAX
-TINT_STEPS = 8      # levels saved per factor of two
+TINT_STEPS = 4      # levels saved per factor of two
 COLOUR_ITERS = 40
 # (most new wisps, least gain, light a wisp must beat per px, px erased around it, iterations)
 ROUNDS = ((40, 0.015, 0.0007, 1, 30), (40, 0.01, 0.0005, 1, 40))

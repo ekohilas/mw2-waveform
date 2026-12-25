@@ -32,7 +32,7 @@ function splitBytes(off, n, delta) {
 for (const fr of meta.frames) {
   splitBytes(fr.off.x, fr.n_verts, true);
   splitBytes(fr.off.y, fr.n_verts, true);
-  splitBytes(fr.off.haze, fr.haze_shape[0] * fr.haze_shape[1], false);
+  splitBytes(fr.off.haze, 3 * fr.haze_shape[0] * fr.haze_shape[1], false);
 }
 
 const { frames, ...head } = meta;
@@ -47,7 +47,7 @@ const out = Buffer.concat([start, Buffer.from(json), body]);
 const packed = parsePack(out.buffer.slice(out.byteOffset, out.byteOffset + out.length));
 for (const { c } of meta.frames) {
   const a = decodeFrame(pack, c), b = decodeFrame(packed, c);
-  for (const k of ['lens', 'x', 'y', 'b', 'u', 'haze']) {
+  for (const k of ['lens', 'x', 'y', 'b', 'u', 'haze', 'tint']) {
     if (Buffer.compare(Buffer.from(a[k].buffer, a[k].byteOffset, a[k].byteLength),
                        Buffer.from(b[k].buffer, b[k].byteOffset, b[k].byteLength))) throw new Error(`frame ${c}: ${k} differs`);
   }
