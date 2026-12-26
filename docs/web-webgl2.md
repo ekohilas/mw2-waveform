@@ -73,7 +73,7 @@ a spline is stored point by point.
 |---|---|---|
 | every vertex, rounded, as differences (before) | 16.9 MB | 9.9 MB |
 | **control points** | **5.3 MB** | **3.3 MB** |
-| control points of the sharper lines, with colours and wisps (`docs/colour-and-wisps.md`) | 27.1 MB | 5.9 MB |
+| control points of the sharper lines, with colours and wisps (`docs/colour-and-wisps.md`) | 27.4 MB | 6.1 MB |
 
 - **Precision:** x and y are rounded to 1/64 px as before, so no vertex is off by
   more than 1/128 px. The largest errors in b, u and haze are 0.00012, 0.0039
@@ -271,7 +271,7 @@ once and this version three times, over two sessions:
 ## Known gaps
 
 - **The pictures above are compared with the Python renderer, not the
-  trailer.** Against the trailer the player scores 0.9707 at 960×540 (see
+  trailer.** Against the trailer the player scores 0.9710 at 960×540 (see
   `docs/look-tests.md`), the same as the uncompressed Python render. It scored
   0.9825 with the older, overfit traces (`docs/smooth-lines.md`).
 - **Colour management.** The browser shows the canvas as sRGB. The Python
