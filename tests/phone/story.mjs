@@ -71,6 +71,15 @@ function result() {
  *  how often the graphics were cut off. */
 const events = (run) => run(() => ({ changes: window.speedWatch.changes, lost: window.speedWatch.lost }));
 
+/** Seconds from opening the page to its text, its first picture, playing and
+ *  the end of the download, or null where the page doesn't say. */
+const opening = (run) => run(() => {
+  const mark = (name) => performance.getEntriesByName(name)[0]?.startTime / 1000 || null;
+  const traces = performance.getEntriesByType('resource').find((e) => /traces\.bin/.test(e.name));
+  return { text: mark('first-contentful-paint'), picture: mark('first picture'), playing: mark('playing'),
+    loaded: traces ? traces.responseEnd / 1000 : null };
+});
+
 const toRates = (rows) => rows.map((r) => ({
   pictures: r.pictures / r.ms * 1000, fps: r.ticks / r.ms * 1000, worst: r.worst,
   script: r.pictures ? r.script / r.pictures : 0, size: r.size, loaded: r.loaded,
@@ -84,7 +93,7 @@ export async function measureStill({ go, run }, url, { parts = 12, seconds = 60 
   await until(run, () => window.speedWatch.pictures > 0, 'Loading', 120);
   await run(scrollThrough, parts, seconds, true);
   const rows = await until(run, result, 'Watching', seconds * 3 + 20);
-  return { passes: [toRates(rows)], ...await events(run) };
+  return { passes: [toRates(rows)], ...await events(run), open: await opening(run) };
 }
 
 /** Stay at the top for `rest` seconds, reported as the first pass, then scroll
@@ -103,5 +112,5 @@ export async function measureStory({ go, run }, url, { rest = 0, passes = 2, par
     const rows = await until(run, result, 'Scrolling', seconds * 3 + 20);
     out.push(toRates(rows));
   }
-  return { passes: out, ...await events(run) };
+  return { passes: out, ...await events(run), open: await opening(run) };
 }

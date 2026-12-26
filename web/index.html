@@ -17,7 +17,8 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 <link rel="modulepreload" href="webgl2/tiles.js">
 <link rel="modulepreload" href="stages.js">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500&family=Saira+Condensed:wght@600&display=swap">
+<!-- As media="print" until it has arrived, so that the text and the waveform don't wait for it. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500&family=Saira+Condensed:wght@600&display=swap" media="print" onload="this.media='all'">
 <style>
   :root { color-scheme: dark; --ink: #eef6e6; --soft: #c3d1b8; --lit: #a6f25a; --gutter: max(5vw, 16px); }
   * { box-sizing: border-box; }
@@ -115,7 +116,7 @@ import { TraceRenderer } from './webgl2/renderer.js';
 import { stageFrame, cropFrame } from './stages.js';
 
 const FPS = 60000 / 1001, LAST = 539;
-const FIRST = 60;                                // frames to download before playing starts
+const FIRST = 30;                                // frames to download before playing starts: then it arrives faster than it plays, from 3 Mbit/s on
 const GAP = 0.8;                                 // brightness of the waveform between two texts, where the stage changes
 const SLOW_MS = 24, VERY_SLOW_MS = 32;           // draw smaller when ticks take longer than this on average, twice in a row or once,
 const SAMPLE_MS = 700, WARM_UP = 5;              // measured over this long, after this many ticks at a new size
@@ -195,7 +196,7 @@ async function start() {
   const settled = {};                            // parts that a smaller size doesn't speed up
   let part = 'whole', first = null;              // first: { scale, ms } when it was first too slow
   let scale = 0, pack = null, playing = !calm, queued = false;
-  let shown = null, ready = null;                // pictures, see wanted(): on screen, and prepared for the next change
+  let moving = false, shown = null, ready = null;   // pictures, see wanted(): on screen, and prepared for the next change
   let frame = 0, last = 0, clock = 0, direction = 1, ticks = -WARM_UP, spent = 0, slow = 0;
 
   const has = (i) => pack && pack.has(contentIndex(Math.min(LAST, i)));
@@ -226,7 +227,7 @@ async function start() {
       restartTiming();
     }
     renderer.present();
-    if (!shown) { document.body.classList.add('drawn'); renderer.warmUp(); }
+    if (!shown) { document.body.classList.add('drawn'); performance.mark('first picture'); renderer.warmUp(); }
     shown = p;
   }
   /** Draw the current picture at once, if it isn't on screen yet. */
@@ -301,6 +302,7 @@ async function start() {
     const dt = now - last;
     last = now;
     if (!advance(Math.min(dt, 1000))) return;
+    if (!moving) { moving = true; performance.mark('playing'); }     // read by tests/phone
     if (++ticks > 0) spent += dt;
     if (spent > SAMPLE_MS && ticks >= 5) {
       adjust(spent / ticks);
