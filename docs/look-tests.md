@@ -29,6 +29,7 @@ npm run test:look                   # about 2 minutes
 | the window onto the original clip, playing and paused | a clip that shows another picture than the drawing next to it |
 | the story page where video can't start by itself, and without WebGL2 | a window that runs out of step or stays empty |
 | playback on a fake clock | wrong speed, skipped drawings, a broken loop |
+| story page playback on a fake clock | a picture drawn in one screen update instead of over two, or drawn again for every scroll step |
 
 A picture passes if the lit part differs by at most 0.1 of 255 levels on
 average and no pixel differs by more than 3 levels. That leaves room for

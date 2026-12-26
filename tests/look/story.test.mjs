@@ -140,3 +140,40 @@ test('without WebGL2 the story leaves the window out', async () => {
   assert.match(await page.textContent('footer'), /See every line/);
   await page.close();
 });
+
+test('each picture is drawn over two screen updates, also while scrolling', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.clock.install({ time: 0 });
+  await page.goto(`${site.url}/web/index.html`);
+  await page.waitForFunction(() => !document.getElementById('play').hidden);
+  await page.clock.pauseAt(600_000);             // or real time would pass as well, more of it on a busy machine
+  // Only note what the page asks for, and when. The clock ticks every 16 ms.
+  await page.evaluate(async () => {
+    const { TraceRenderer } = await import('/web/webgl2/renderer.js');
+    window.calls = [];
+    for (const name of ['prepare', 'present']) {
+      TraceRenderer.prototype[name] = () => { window.calls.push({ name, t: performance.now() }); };
+    }
+  });
+  const play = async (ms) => {
+    await page.evaluate(() => { window.calls = []; });
+    await page.clock.runFor(ms);
+    return page.evaluate(() => window.calls);
+  };
+  await play(500);
+  const resting = await play(2000);
+  // Down to the close-up in small steps, so that the view changes at every update.
+  const scrolling = [];
+  for (let y = 0; y < 60; y++) {
+    await page.evaluate((top) => scrollTo(0, top), y * 20);
+    await page.evaluate(() => dispatchEvent(new Event('scroll')));
+    scrolling.push(...await play(32));
+  }
+  for (const [what, calls, seconds] of [['resting', resting, 2], ['scrolling', scrolling, 1.92]]) {
+    const shown = calls.filter((c) => c.name === 'present').length;
+    assert.ok(Math.abs(shown - 29.97 * seconds) <= 3, `${what}: ${shown} pictures in ${seconds} s`);
+    const together = calls.filter((c, i) => i && c.name === 'present' && c.t === calls[i - 1].t).length;
+    assert.ok(together <= 2, `${what}: ${together} of ${shown} pictures were drawn in a single update`);
+  }
+  await page.close();
+});
