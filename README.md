@@ -33,13 +33,14 @@ https://github.com/user-attachments/assets/31d172bf-0020-4b7c-8d95-98a52c842233
 
 | render | command | fine SSIM | score |
 |---|---|---|---|
-| smooth lines (current), 1080p, no codec | see `docs/smooth-lines.md` | **0.920** | **0.963** |
+| smooth lines, 1080p, no codec | see `docs/smooth-lines.md` | 0.937 | 0.968 |
+| sharper lines, colours and wisps (current), 960×540 in the player | see `docs/colour-and-wisps.md` | **0.945** | **0.971** |
 | one free point per pixel column (overfit, replaced), 1080p, no codec | see `docs/inverse.md` | 0.984 | 0.986 |
 | parametric style-only renderer (baseline) | `python -m src.render` | 0.429 | 0.666 |
 
 The older fit scores higher because it copied the 960×540 pictures it is scored
 on. In 4K it drew zig-zags, and on detail it had not been fitted to it did worse
-than leaving that detail out (R² −0.11, against 0.12 now). The video above still
+than leaving that detail out (`docs/smooth-lines.md`). The video above still
 shows the older fit.
 
 Full history, one row per scored commit: `SCORES.md`.
@@ -64,7 +65,7 @@ tools/extract_ref.sh            # reference/teaser-waveform.mp4 -> ref/frames/00
 
 ## Reproduce
 ```
-.venv/bin/python -m tools.trace.smooth --all --jobs 4     # fit all 270 drawings -> out/traces/ (~1 h 45 min on 4 CPU cores)
+.venv/bin/python -m tools.trace.smooth --all --jobs 4     # fit all 270 drawings -> out/traces/ (~4 h on 4 CPU cores)
 .venv/bin/python -m tools.trace.heldout                   # check them on detail the fit never saw
 .venv/bin/python -m src.traces --score                    # 1080p -> out/traces.mp4 (~1 min), then score
 .venv/bin/python -m src.traces --scale 4 --codec libsvtav1 --out out/traces_4k_av1.mp4   # 4K AV1 (~2.5 min)
@@ -116,7 +117,7 @@ Calibration baselines:
 | `src/encode.py` | ffmpeg sinks: H.264 or 10-bit SVT-AV1, BT.709 tv-range, optional level compensation; PNG dirs |
 | `src/render.py`, `waveform.py`, `frame.py`, `raster.py`, `events.py`, `params/` | parametric renderer |
 | `src/fit/` | fitting tools for the parametric renderer |
-| `tools/trace/` | fitters (`smooth.py`, current; `fit.py`, older), check on unseen detail (`heldout.py`), torch metrics (validated against the scorer), pipeline check |
+| `tools/trace/` | fitters (`smooth.py`, current; `fit.py`, older), check on hidden parts and fine detail (`heldout.py`), torch metrics (validated against the scorer), pipeline check |
 | `tools/analysis/`, `tools/audio/` | measurement scripts behind `docs/analysis.md` and `docs/audio.md` |
 | `tools/score.py`, `tools/extract_ref.sh` | scorer and reference extraction |
 | `web/index.html`, `web/stages.js` | the site's front page: scrolling story of how it was made, over the live waveform |
@@ -126,7 +127,7 @@ Calibration baselines:
 
 ## Known issues
 - The faintest wisps are missing, the hottest spots are pale green instead of
-  white, and lines are a little softer than in the clip (`docs/smooth-lines.md`).
+  white, and thick strokes have softer edges than in the clip (`docs/smooth-lines.md`).
 - Each drawing is fitted on its own, so the traces don't say how a line moves.
 - The level compensation was measured for 8-bit x264; the 10-bit AV1 render
   loses ~0.005 colour against the 1080p H.264 one.

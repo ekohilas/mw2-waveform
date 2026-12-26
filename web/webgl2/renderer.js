@@ -11,9 +11,9 @@
 //   line     SPLAT.r blurred by sigma_k                 -> K (into SPLAT)
 //            (kernels wide enough for layer 1's bins are added to soft instead)
 //   haze     bicubic upsample, x axis only
-//   compose  crop, E_c = sum_k A_kc n_k (K_k + soft_k + wide) + haze (y axis), tonemap
+//   compose  crop, E_c = tint_c sum_k A_kc n_k (K_k + soft_k + wide) + haze_c (y axis), tonemap
 // The soft and line passes only draw the tiles that strands can reach
-// (tiles.js); everything else stays at the cleared zero.
+// (tiles.js); everything else stays at the cleared zero. Compose leaves out what no light reaches.
 // prepare() runs everything up to soft and present() the rest, so that a page can
 // spread one picture over two screen updates. render() does both.
 // Layer 2 is one blur for all k: soft_sigma[1] is much wider than the sigma_k
@@ -27,7 +27,7 @@ const TW = 960, TH = 540;
 const MAX_TAPS = 128;       // uniform array size of the blur shaders
 const TILE = 8;             // tile side in trace px
 const MAX_BIN = 16;         // largest bin side in trace px
-const SOFT_MIN = 3;         // layers 1 and 2 are binned while their blur stays >= this many bins
+const SOFT_MIN = 2;         // layers 1 and 2 are binned while their blur stays >= this many bins
 
 // Instanced tile rectangles, in pixels of the padded canvas / uDiv.
 const VS_RECT = `#version 300 es
@@ -178,12 +178,12 @@ ${CUBIC}
 void main() {
   ivec2 hs = textureSize(uHaze, 0);
   float s = (gl_FragCoord.x + uX0) * float(hs.x) / uW - 0.5, f = floor(s);
-  float acc = 0.0;
+  vec3 acc = vec3(0.0);
   for (int i = -1; i <= 2; i++) {
     int xx = clamp(int(f) + i, 0, hs.x - 1);
-    acc += cub(s - f - float(i)) * texelFetch(uHaze, ivec2(xx, int(gl_FragCoord.y)), 0).r;
+    acc += cub(s - f - float(i)) * texelFetch(uHaze, ivec2(xx, int(gl_FragCoord.y)), 0).rgb;
   }
-  o = vec4(acc, 0.0, 0.0, 0.0);
+  o = vec4(acc, 0.0);
 }`;
 
 // lit: whether layers 0 and 1 can reach the pixels drawn.
@@ -197,8 +197,11 @@ uniform sampler2D uLow;
 uniform sampler2D uHaze;
 uniform mat3 uM;          // E = uM * K   (uM[k][c] = A_kc * n_k)
 uniform vec3 uMsum;       // sum_k A_kc n_k
-uniform vec3 uHazeRGB;
+uniform sampler2D uTint;   // log2 of the red and blue gain of the strands' light, / uTintMax
+uniform float uTintMax;
+uniform vec2 uTintAt;     // left edge of the part drawn, width of the whole picture
 uniform float uOffset;
+uniform float uContrast;
 uniform int uPad;
 uniform int uH;
 uniform int uD;
@@ -206,12 +209,12 @@ uniform vec2 uOut;        // W, H
 out vec4 o;
 
 ${CUBIC}
-float haze(ivec2 pix) {
+vec3 haze(ivec2 pix) {
   int rows = textureSize(uHaze, 0).y;
   float s = (float(pix.y) + 0.5) * float(rows) / uOut.y - 0.5, f = floor(s);
-  float acc = 0.0;
+  vec3 acc = vec3(0.0);
   for (int j = -1; j <= 2; j++) {
-    acc += cub(s - f - float(j)) * texelFetch(uHaze, ivec2(pix.x, clamp(int(f) + j, 0, rows - 1)), 0).r;
+    acc += cub(s - f - float(j)) * texelFetch(uHaze, ivec2(pix.x, clamp(int(f) + j, 0, rows - 1)), 0).rgb;
   }
   return max(acc, 0.0);
 }
@@ -230,8 +233,9 @@ void main() {
   int y = uH - 1 - int(gl_FragCoord.y);          // canvas rows run top-down
   ivec2 p = ivec2(x + uPad, y + uPad);
   ${lit ? 'vec3 K = texelFetch(uK, p, 0).rgb + up(uSoft, uD1, p);' : ''}
-  vec3 E = ${lit ? 'uM * K + ' : ''}uMsum * up(uLow, uD, p).r + uHazeRGB * haze(ivec2(x, y));
-  vec3 v = clamp(255.0 * (1.0 - exp(-max(E, 0.0)) - uOffset), 0.0, 255.0);
+  vec2 t = textureLod(uTint, (vec2(x, y) + 0.5 + vec2(uTintAt.x, 0.0)) / vec2(uTintAt.y, uOut.y), 0.0).rg * uTintMax;
+  vec3 E = (${lit ? 'uM * K + ' : ''}uMsum * up(uLow, uD, p).r) * vec3(exp2(t.x), 1.0, exp2(t.y)) + haze(ivec2(x, y));
+  vec3 v = clamp(255.0 * (1.0 - exp(-pow(max(E, 1e-6), vec3(uContrast))) - uOffset), 0.0, 255.0);
   o = vec4(floor(v + 0.5) / 255.0, 1.0);
 }`;
 
@@ -369,13 +373,29 @@ export class TraceRenderer {
     };
   }
 
+  /** Upload a drawing's haze or tint grid, reallocating when its shape changes. */
+  _grid(name, w, h, fmt, format, type, data) {
+    const gl = this.gl;
+    let t = this[name];
+    if (!t || t.w !== w || t.h !== h) {
+      if (t) gl.deleteTexture(t.tex);
+      t = this[name] = { tex: this._tex(w, h, fmt), w, h };
+      if (fmt === gl.RG8_SNORM) {              // the tint is enlarged by the sampler
+        for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, format, type, data);
+  }
+
   _hazeTarget(rows) {
     const T = this.targets;
     if (T.haze && T.haze.h !== rows) {
       this.gl.deleteFramebuffer(T.haze.fb); this.gl.deleteTexture(T.haze.tex);
       T.haze = null;
     }
-    return T.haze || (T.haze = this._target(this.W, rows, this.gl.R32F));
+    return T.haze || (T.haze = this._target(this.W, rows, this.gl.RGBA16F));
   }
 
   /** Buffer of the padded canvas in d x d bins, kept for later frames. */
@@ -536,14 +556,8 @@ export class TraceRenderer {
     const softH = dilate(m1, nc, nr, reach(softTaps, D1), 0), softV = dilate(softH, nc, nr, 0, reach(softTaps, D1));
     const glowH = glow ? dilate(m0, nc, nr, reach(glowTaps, D1), 0) : null;
     const glowV = glow ? dilate(glowH, nc, nr, 0, reach(glowTaps, D1)) : null;
-    if (!this.hazeTex || this.hazeW !== fr.hazeW || this.hazeH !== fr.hazeH) {
-      if (this.hazeTex) gl.deleteTexture(this.hazeTex);
-      this.hazeTex = this._tex(fr.hazeW, fr.hazeH, gl.R32F);
-      this.hazeW = fr.hazeW; this.hazeH = fr.hazeH;
-    }
-    gl.bindTexture(gl.TEXTURE_2D, this.hazeTex);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, fr.hazeW, fr.hazeH, gl.RED, gl.FLOAT, fr.haze);
+    this._grid('hazeTex', fr.hazeW, fr.hazeH, gl.RGBA32F, gl.RGBA, gl.FLOAT, fr.haze);
+    this._grid('tintTex', fr.tintW, fr.tintH, gl.RG8_SNORM, gl.RG, gl.BYTE, fr.tint);
     const t2 = performance.now();
 
     const prof = this.profile ? {} : null;
@@ -603,14 +617,14 @@ export class TraceRenderer {
     }
     mark('soft');
     const t3 = performance.now();
-    this.prepared = { fr, count, comp, D, D1, low, soft, tmp, softV, glowV, lineTaps, lineH, lineV, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 };
+    this.prepared = { fr, count, comp, D, D1, low, soft, tmp, wideAll, softV, glowV, lineTaps, lineH, lineV, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 };
     gl.flush();                                  // start now, not when present() adds to it
   }
 
   /** The second half of render(): put the prepared picture on the canvas. */
   present() {
     const gl = this.gl, T = this.targets, s = this.s, nc = this.cols, nr = this.rows, tl = this.tile;
-    const { fr, count, comp, D, D1, low, soft, tmp, softV, glowV, lineTaps, lineH, lineV, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 } = this.prepared;
+    const { fr, count, comp, D, D1, low, soft, tmp, wideAll, softV, glowV, lineTaps, lineH, lineV, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 } = this.prepared;
     const look = fr.look, t4 = performance.now();
     this.prepared = null;                        // its buffers are used up below
     // Resizing clears the canvas, so it waits until there is a picture to put there.
@@ -626,7 +640,7 @@ export class TraceRenderer {
     gl.useProgram(this.progHaze.p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, hz.fb);
     gl.viewport(0, 0, hz.w, hz.h);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.hazeTex);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.hazeTex.tex);
     gl.uniform1i(this.progHaze.u.uHaze, 0);
     gl.uniform1f(this.progHaze.u.uW, TW * s);
     gl.uniform1f(this.progHaze.u.uX0, this.x0);
@@ -643,9 +657,17 @@ export class TraceRenderer {
     if (glowV) for (let i = 0; i < softV.length; i++) softV[i] |= glowV[i];
     const lit = dilate(softV, nc, nr, Math.ceil(2 * edge / tl), Math.ceil(2 * edge / tl));
     for (let i = 0; i < lit.length; i++) lit[i] |= lineV[i];
+    // the other tiles need drawing where the wide glow or the haze reaches; the rest is black
+    const dim = dilate(wideAll, nc, nr, Math.ceil(D / tl), Math.ceil(D / tl));
+    const [h0, h1] = look.offset >= 0 && fr.hazeRows || [0, fr.hazeH], cell = this.H / fr.hazeH;
+    if (h1 > h0) {                               // bicubic: 2 more rows on each side, and one of slack
+      const top = Math.floor((this.pad + (h0 - 3) * cell) / tl), end = Math.ceil((this.pad + (h1 + 3) * cell) / tl);
+      dim.fill(1, Math.max(0, top) * nc, Math.min(nr, end) * nc);
+    }
+    for (let i = 0; i < lit.length; i++) dim[i] &= 1 - lit[i];
     for (const isLit of [0, 1]) {
       const { p, u } = this.progCompose[isLit];
-      const r = rects(isLit ? lit : lit.map((v) => 1 - v), view(0, 0));
+      const r = rects(isLit ? lit : dim, view(0, 0));
       for (let i = 0; i < r.length; i += 4) {      // padded canvas, top-down -> window
         const y0 = r[i + 1] - this.pad, y1 = r[i + 3] - this.pad;
         r[i] -= this.pad; r[i + 2] -= this.pad;
@@ -656,12 +678,15 @@ export class TraceRenderer {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, low.tex);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, hz.tex);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, soft.tex);
+      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.tintTex.tex);
+      gl.uniform1i(u.uTint, 4); gl.uniform1f(u.uTintMax, 127 / fr.tintSteps);
+      gl.uniform2f(u.uTintAt, this.x0, TW * s);
       gl.uniform1i(u.uSoft, 3); gl.uniform1i(u.uD1, D1);
       gl.uniform1i(u.uK, 0); gl.uniform1i(u.uLow, 1); gl.uniform1i(u.uHaze, 2);
       gl.uniformMatrix3fv(u.uM, false, M);
       gl.uniform3f(u.uMsum, ...Ms);
-      gl.uniform3f(u.uHazeRGB, ...look.haze_rgb);
       gl.uniform1f(u.uOffset, look.offset);
+      gl.uniform1f(u.uContrast, look.contrast ?? 1);      // packs made before it had one
       gl.uniform1i(u.uPad, this.pad);
       gl.uniform1i(u.uH, this.H);
       gl.uniform1i(u.uD, D);

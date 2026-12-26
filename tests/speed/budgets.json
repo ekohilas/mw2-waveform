@@ -2,52 +2,52 @@
   "1": {
     "mean": {
       "draws": 11,
-      "points": 34370,
-      "pixels": 989491,
-      "blurReads": 12065448,
-      "uploadBytes": 299163
+      "points": 59079,
+      "pixels": 808520,
+      "blurReads": 8416315,
+      "uploadBytes": 604328
     },
     "worst": {
       "draws": 11,
-      "points": 71049,
-      "pixels": 1367640,
-      "blurReads": 23155480,
-      "uploadBytes": 526480
+      "points": 112763,
+      "pixels": 1372760,
+      "blurReads": 15907544,
+      "uploadBytes": 911952
     },
-    "textureBytes": 12401536
+    "textureBytes": 12825376
   },
   "2": {
     "mean": {
       "draws": 11,
-      "points": 65500,
-      "pixels": 3507533,
-      "blurReads": 67996212,
-      "uploadBytes": 299765
+      "points": 112426,
+      "pixels": 2751927,
+      "blurReads": 44542796,
+      "uploadBytes": 604977
     },
     "worst": {
       "draws": 11,
-      "points": 135364,
-      "pixels": 4785792,
-      "blurReads": 134640192,
-      "uploadBytes": 527776
+      "points": 214620,
+      "pixels": 4711488,
+      "blurReads": 85388800,
+      "uploadBytes": 913120
     },
-    "textureBytes": 41700256
+    "textureBytes": 42385216
   },
   "4": {
     "mean": {
       "draws": 15,
-      "points": 127761,
-      "pixels": 12108130,
-      "blurReads": 138696735,
-      "uploadBytes": 305266
+      "points": 219132,
+      "pixels": 9315208,
+      "blurReads": 88678290,
+      "uploadBytes": 614490
     },
     "worst": {
       "draws": 15,
-      "points": 264014,
-      "pixels": 15801392,
-      "blurReads": 283151280,
-      "uploadBytes": 559872
+      "points": 418140,
+      "pixels": 15802032,
+      "blurReads": 169914528,
+      "uploadBytes": 938224
     },
-    "textureBytes": 144282496
+    "textureBytes": 145489696
   }
 }

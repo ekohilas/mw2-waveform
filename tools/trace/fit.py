@@ -122,7 +122,7 @@ class FrameFit:
         look_t = look_t or self.look_t
         cv = self.canvas(s)
         E = T.exposure(cv, self._strand_dict(P), look_t, F.softplus(P["hz"]))
-        out = T.tonemap(E, look_t["offset"])
+        out = T.tonemap(E, look_t)
         return T.downscale(out, s)
 
     def lit(self, out):
@@ -337,7 +337,7 @@ def fit_frame(c, look, dev, prev=None, verbose=True, fit_look=False, budget=1.0)
 
 def load_fit(c, look, dev, d):
     """A FrameFit holding a saved trace (warm start across process restarts)."""
-    strands, haze, info = T.load_trace(T.frame_path(c, d))
+    strands, haze, info = T.load_trace(T.frame_path(c, d))[:3]
     ff = FrameFit(c, info.get("look", look), dev, verbose=False)
     ff.strands, ff.haze, ff.info = strands, haze, info
     if "look" not in ff.info:

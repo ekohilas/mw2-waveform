@@ -113,13 +113,17 @@ def enlarge(a, b):
     return M
 
 
-def haze_controls(haze):
-    """(grid, first row, end row) that smooth.py enlarged to `haze`, which is 0 outside those rows."""
+def lit_rows(haze):
+    """(first, end) row of the haze that isn't 0."""
+    rows = np.nonzero(haze.reshape(len(haze), -1).max(1) > 0)[0]
+    return (int(rows[0]), int(rows[-1]) + 1) if len(rows) else (0, 0)
+
+
+def haze_controls(haze, r0, r1):
+    """The grid that smooth.py enlarged to `haze`, which is 0 outside rows r0..r1; or `haze` if there is none."""
     h = haze.astype(float)
-    rows = np.nonzero(h.max(1) > 0)[0]
-    if not len(rows):
-        return np.zeros((1, 1)), 0, 0
-    r0, r1 = int(rows[0]), int(rows[-1]) + 1
+    if r0 == r1:
+        return np.zeros(HAZE_GRID)
     h = h[r0:r1]
     U, V = enlarge(HAZE_GRID[0], haze.shape[0])[r0:r1], enlarge(HAZE_GRID[1], haze.shape[1])
     P, Q = np.linalg.pinv(U, rcond=1e-6), np.linalg.pinv(V)
@@ -128,6 +132,6 @@ def haze_controls(haze):
         c = P @ full @ Q.T
         out = U @ c @ V.T
         if np.abs(np.maximum(out, 0) - h).max() < HAZE_TOL:
-            return c, r0, r1
+            return c
         full = np.where(h <= 0, np.minimum(out, 0), h)
-    return haze.astype(float), 0, len(haze)
+    return haze.astype(float)

@@ -17,18 +17,21 @@ the point, so x and y stay within 1/128 px. Layout (little endian):
                             those come before the first vertex. As many control points
                             as vertices: they are the vertices.
         u8[]                low bytes of x, of y and of b, then u, then low bytes of the haze
+        i8[2][th][tw]       tint
         u8[]                high bytes of x, of y, of b and of the haze
     x, y  round((v + Q_OFF) * Q_SCALE), as difference to the control point before (x) or
           to the line through the two before (y), mod 2^16, signs folded: 0 -1 1 -2 2 ...
     b     round(b * B_SCALE), stored like y
     u     round(u / 2 * 255)
-    haze  round(h * HAZE_SCALE) of the grid `haze`, for rows haze_rows of the enlarged grid
+    haze  round(h * HAZE_SCALE) of the grid `haze`: red, green, then blue, in units of the
+          look's haze_rgb, for rows haze_rows of the enlarged grid
+    tint  round(t * TINT_STEPS), t = log2 of the gain of the lines' red, then blue light
 
 All bytes that vary little sit together, because hosts send the file with gzip.
 Each drawing can be read once its blob is there. The json has the look (sigma, A,
-soft_sigma, offset, haze_rgb, ...), per drawing where that differs from the rest.
+soft_sigma, offset, contrast, haze_rgb, ...), per drawing where that differs from the rest.
 
-The float32 pack has version 1: lens u32, then x, y, b, u and haze as f32, each
+The float32 pack has version 1: lens u32, then x, y, b, u, haze and tint as f32, each
 at an offset given in the index.
 """
 from __future__ import annotations
@@ -46,16 +49,20 @@ import curves  # noqa: E402  (before numpy: sets its thread count)
 import numpy as np  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-Q_OFF, Q_SCALE, B_SCALE, HAZE_SCALE, B_MAX = 48.0, 64.0, 4096.0, 32768.0, 3.0
-LIMITS = {"x": 1 / 100, "y": 1 / 100, "b": 1 / 4000, "u": 1 / 200, "haze": 1 / 4000}   # largest errors accepted
+Q_OFF, Q_SCALE, B_SCALE, HAZE_SCALE, B_MAX = 48.0, 64.0, 4096.0, 4096.0, 3.0
+TINT_STEPS, TINT_GRID = 4, (135, 240)      # finish.py rounds to TINT_STEPS levels per factor of two
+LIMITS = {"x": 1 / 100, "y": 1 / 100, "b": 1 / 4000, "u": 1 / 200, "haze": 1 / 2000, "tint": 1e-3}   # largest errors accepted
 
 
 def read(path, base_look):
     d = np.load(path)
     info = json.loads(str(d["info"]))
     look = {**base_look, **info.get("look", {})}
+    haze = d["haze"].astype(np.float32)          # [h, w, 3] from finish.py, [h, w] from smooth.py
+    haze = haze.transpose(2, 0, 1) if haze.ndim == 3 else np.repeat(haze[None], 3, 0)
+    tint = d["tint"].astype(np.float32) if "tint" in d else np.zeros((*TINT_GRID, 2), np.float32)
     return {"c": int(info.get("c", int(os.path.basename(path)[1:5]))), "look": look, "lens": d["lens"].astype(int),
-            "haze": d["haze"].astype(np.float32), **{k: d[k].astype(np.float32) for k in "xybu"}}
+            "haze": np.ascontiguousarray(haze), "tint": np.ascontiguousarray(tint.transpose(2, 0, 1)), **{k: d[k].astype(np.float32) for k in "xybu"}}
 
 
 # ------------------------------------------------------------------ curves
@@ -98,20 +105,25 @@ def encode(fr):
         qs.append(q)
         out.append(got)
         s += l
-    grid, r0, r1 = curves.haze_controls(fr["haze"])
+    H, W = fr["haze"].shape[1:]
+    r0, r1 = curves.lit_rows(fr["haze"].max(0))
+    grid = [curves.haze_controls(h, r0, r1) for h in fr["haze"]]
+    if len({g.shape for g in grid}) > 1:
+        grid = fr["haze"]
+    grid = np.stack(grid)
     qh = np.round(np.clip(grid, 0, None) * HAZE_SCALE).astype("<u2")
-    H, W = fr["haze"].shape
-    haze = np.zeros((H, W))
-    haze[r0:r1] = np.maximum(curves.enlarge(grid.shape[0], H) @ (qh / HAZE_SCALE) @ curves.enlarge(grid.shape[1], W).T, 0)[r0:r1]
+    haze = np.zeros((3, H, W))
+    haze[:, r0:r1] = np.maximum(curves.enlarge(grid.shape[1], H) @ (qh / HAZE_SCALE) @ curves.enlarge(grid.shape[2], W).T, 0)[:, r0:r1]
+    qt = np.round(fr["tint"] * TINT_STEPS).astype(np.int8)
     words = [np.concatenate([fold(q[:, k], order) for q in qs] or [np.zeros(0, "<u2")]) for k, order in ((0, 1), (1, 2), (2, 2))]
     u = np.concatenate([q[:, 3] for q in qs] or [np.zeros(0)]).astype(np.uint8)
     halves = [np.frombuffer(w.tobytes(), np.uint8).reshape(-1, 2) for w in (*words, qh.ravel())]
     x, y, b, h = halves
     blob = b"".join([np.array(table, "<u2").reshape(-1, 4).T.tobytes(), x[:, 0].tobytes(), y[:, 0].tobytes(), b[:, 0].tobytes(), u.tobytes(),
-                     h[:, 0].tobytes(), x[:, 1].tobytes(), y[:, 1].tobytes(), b[:, 1].tobytes(), h[:, 1].tobytes()])
+                     h[:, 0].tobytes(), qt.tobytes(), x[:, 1].tobytes(), y[:, 1].tobytes(), b[:, 1].tobytes(), h[:, 1].tobytes()])
     err = np.abs(np.concatenate(out) - v).max(0) if out else np.zeros(4)
-    err = {**dict(zip("xybu", err)), "haze": np.abs(haze - fr["haze"]).max()}
-    entry = {"c": fr["c"], "n_strands": len(table), "size": len(blob), "haze": list(grid.shape), "haze_rows": [r0, r1],
+    err = {**dict(zip("xybu", err)), "haze": np.abs(haze - fr["haze"]).max(), "tint": np.abs(qt / TINT_STEPS - fr["tint"]).max()}
+    entry = {"c": fr["c"], "n_strands": len(table), "size": len(blob), "haze": list(grid.shape[1:]), "haze_rows": [r0, r1],
              "haze_shape": [H, W], "look": fr["look"]}
     whole = sum(l == n for l, n, _, _ in table)
     return entry, blob, err, whole
@@ -148,12 +160,12 @@ def pack_float32(drawings):
     body, entries = bytearray(), []
     for fr in drawings:
         off = {}
-        for k, a in (("lens", fr["lens"].astype("<u4")), *((k, fr[k].astype("<f4")) for k in ("x", "y", "b", "u", "haze"))):
+        for k, a in (("lens", fr["lens"].astype("<u4")), *((k, fr[k].astype("<f4")) for k in ("x", "y", "b", "u", "haze", "tint"))):
             off[k] = len(body)
             body.extend(a.tobytes())
-        entries.append({"c": fr["c"], "n_strands": len(fr["lens"]), "n_verts": len(fr["x"]), "haze_shape": list(fr["haze"].shape),
+        entries.append({"c": fr["c"], "n_strands": len(fr["lens"]), "n_verts": len(fr["x"]), "haze_shape": list(fr["haze"].shape[1:]),
                         "look": fr["look"], "off": off})
-    return {"dtype": "f32", "frames": entries, "body": bytes(body)}
+    return {"dtype": "f32", "tint_steps": 32, "tint": TINT_GRID, "frames": entries, "body": bytes(body)}
 
 
 def main():
@@ -170,7 +182,7 @@ def main():
     if args.float32:
         version, meta = 1, pack_float32(drawings)
     else:
-        version, meta = 2, {"dtype": "curves", "q_off": Q_OFF, "q_scale": Q_SCALE, "b_scale": B_SCALE, "haze_scale": HAZE_SCALE,
+        version, meta = 2, {"dtype": "curves", "q_off": Q_OFF, "q_scale": Q_SCALE, "b_scale": B_SCALE, "haze_scale": HAZE_SCALE, "tint_steps": TINT_STEPS, "tint": TINT_GRID,
                             **dict(pack_curves(drawings, args.jobs))}
     body = meta.pop("body")
     js = json.dumps({"version": version, **meta}, separators=(",", ":")).encode()

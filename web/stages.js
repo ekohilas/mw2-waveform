@@ -3,7 +3,7 @@
 
 const BARE = [0.18, 0.22, 0.17];                 // pale colour of a strand before it gets light, per line kernel
 const SOFT_SIGMA = 0.6;                          // blur of the 720p stage, in 960x540 px
-const BLACK = 0.01;                              // strand brightness too low to show
+const BLACK = 0.0015;                              // strand brightness too low to show
 
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -31,7 +31,7 @@ export function stageFrame(fr, { glow = 1, soft = 0 }) {
     b[i] = mix(Math.min(1, 3 * fr.b[i]), fr.b[i], lit);
   }
   const look = { ...fr.look, A: fr.look.A.map((rgb) => rgb.map((v, c) => mix(BARE[c], v, lit))) };
-  return { ...fr, b, u, look, haze: hazeGain === 1 ? fr.haze : fr.haze.map((h) => h * hazeGain) };
+  return { ...fr, b, u, look, tintSteps: fr.tintSteps / lit, haze: hazeGain === 1 ? fr.haze : fr.haze.map((h) => h * hazeGain) };
 }
 
 /**
