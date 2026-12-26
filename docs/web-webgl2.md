@@ -72,8 +72,9 @@ a spline is stored point by point.
 | | file | sent with gzip |
 |---|---|---|
 | every vertex, rounded, as differences (before) | 16.9 MB | 9.9 MB |
-| **control points** | **5.3 MB** | **3.3 MB** |
-| control points of the sharper lines, with colours and wisps (`docs/colour-and-wisps.md`) | 27.4 MB | 6.1 MB |
+| control points of the first smooth lines | 5.3 MB | 3.3 MB |
+| control points of the sharper lines | 6.9 MB | 4.3 MB |
+| **the same with colours and wisps** (`docs/colour-and-wisps.md`) | **27.4 MB** | **6.1 MB** |
 
 - **Precision:** x and y are rounded to 1/64 px as before, so no vertex is off by
   more than 1/128 px. The largest errors in b, u and haze are 0.00012, 0.0039
@@ -106,21 +107,21 @@ geometry and the FFT's wrap-around periods are the same as in Python.
    The fragment weight is `(1 − |dx|)(1 − |dy|)`, which is exactly the
    bilinear splat, accumulated with additive float blending. The splat
    buffer's r, g and b channels hold width layers 0, 1 and 2.
-3. **Wide strokes (layer 2, `soft_sigma[1]`, 4.2 trace px).** The layer is
-   box-binned by D, a power of 2 with `S / D ≥ 2`. It is blurred on the
+3. **Wide strokes (layer 2, `soft_sigma[1]`, 7 trace px).** The layer is
+   box-binned by D, a power of 2 with `S / D ≥ 3`. It is blurred on the
    binned grid with a periodic kernel, then bilinearly upsampled. The bin and
    upsample variances (D²/12 + D²/6) are subtracted from the kernel. Python
    also applies the line kernels `σ_k` after this blur. Here their average
    variance, weighted by light, is added to this one, and the colour is a gain,
    `Σ_k A_kc n_k`. Only tiles that the blur can reach are drawn.
-4. **Soft strands (layer 1, `soft_sigma[0]`, 1.3 trace px).** Python
+4. **Soft strands (layer 1, `soft_sigma[0]`, 2.1 trace px).** Python
    blurs this layer by `soft_sigma[0]`, then by each line kernel σ_k. Two
    Gaussians in a row are one Gaussian, so a single pass per axis blurs it by
    `hypot(soft_sigma[0], σ_k)`, one channel per k. While the blur stays at
-   least 2 bins wide, the layer is binned like the wide glow (mostly 2×2 at
+   least 3 bins wide, the layer is binned like the wide glow (mostly 2×2 at
    4K, never at 960×540).
 5. **Sharp strands (layer 0).** Blurred by the three σ_k at full resolution,
-   except at 4K: there the wide one (1.3 trace px) is blurred in layer 1's 2×2
+   except at 4K: there the wide one (2.2 trace px) is blurred in layer 1's 2×2
    bins and added to that layer, which saves almost half of all blur reads.
    Equal σ_k, true for every fitted look (`σ[1] = σ[2]`), share one kernel.
 6. **Compose.** Crop the pad. Then `E = Σ_k A_kc n_k (sharp_k + soft_k +
@@ -148,9 +149,9 @@ inverse DFT of that spectrum (`kernels.js`), not a sampled Gaussian. Below
 about 1.5 px the spectrum is not band-limited, and the kernel rings with a
 `(−1)ⁿ/n²` tail. A tail cut at 4.5σ loses about 0.3 % of the mass per axis.
 The first version made lines about 0.6 % darker this way, which cost about
-0.005 of colour and energy against Python. The tail is now cut below 1e-3 and
+0.005 of colour and energy against Python. The tail is now cut below 3e-4 and
 the rest rescaled to unit sum, which keeps the brightness with about a third
-of the taps or fewer.
+of the taps (radius 14 instead of 44 for σ = 0.6 px).
 
 ## Fidelity vs `src/traces.py`
 
@@ -179,9 +180,7 @@ The quantised pack of that time, same frames:
 
 These two tables are for the traces before `docs/smooth-lines.md`. With the smooth
 lines and `traces.bin`, the same five frames differ by at most 3, 3 and 5 levels at
-960×540, 1080p and 4K (mean ≤ 0.022), with fine SSIM ≥ 0.9996. With the sharper lines the
-player bins its wide blurs more coarsely, to stay fast: at most 9, 11 and 11 levels, on single
-pixels, and 0.2, 0.3 and 0.5 levels on average over the lit pixels.
+960×540, 1080p and 4K (mean ≤ 0.022), with fine SSIM ≥ 0.9996.
 
 Every 12th output frame (45 in all) was also compared at 960×540 with the
 player before it was optimised: at most 1 level apart.
@@ -228,8 +227,8 @@ wide glow 7 / 19.
 
 Switching to the smooth lines (`docs/smooth-lines.md`) cut the points by 90 %. Timed
 against the version before, median of `tests/speed/compare.mjs`: 960×540 141 →
-61 ms, 1080p 367 → 238 ms, 4K 872 → 581 ms, JavaScript 3.8 → 2.5 ms. The sharper lines
-then went from 59 → 54 ms, 231 → 186 ms, 563 → 494 ms, and JavaScript 2.3 → 2.4 ms.
+61 ms, 1080p 367 → 238 ms, 4K 872 → 581 ms, JavaScript 3.8 → 2.5 ms. Not measured
+on a real GPU.
 
 **On a real GPU** (Apple M5, macOS 27.3, Chrome 159), GPU time per content frame
 during playback, five readings each: median 13.2 ms at 1080p (highest 16.1)
@@ -279,7 +278,7 @@ once and this version three times, over two sessions:
   checked on a colour-managed display.
 - **Binned blurs.** Binning plus bilinear upsampling (wide glow, and soft
   strands at 1080p and 4K), and one average `σ_k` for the wide strokes, are
-  approximations. They cause the differences above.
+  approximations. They cause the 2-level differences at 4K.
 - **Frame rate.** There is no frame interpolation: content steps at
   29.97 fps.
 - **Headless crash.** One headless SwiftShader run of the multi-frame check

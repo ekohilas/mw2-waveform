@@ -29,7 +29,7 @@ the point, so x and y stay within 1/128 px. Layout (little endian):
 
 All bytes that vary little sit together, because hosts send the file with gzip.
 Each drawing can be read once its blob is there. The json has the look (sigma, A,
-soft_sigma, offset, haze_rgb, ...), per drawing where that differs from the rest.
+soft_sigma, offset, contrast, haze_rgb, ...), per drawing where that differs from the rest.
 
 The float32 pack has version 1: lens u32, then x, y, b, u, haze and tint as f32, each
 at an offset given in the index.

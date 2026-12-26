@@ -116,7 +116,7 @@ All 270 drawings, 1080p render without a codec, `tools/score.py`'s metrics at 96
 * **Missing pieces**: parts clearly lit in the clip and dark here cover 5,000 clip px over
   all 270 drawings, against 55,000 in the first smooth lines.
 * **Player**: 30 % more points than the first smooth lines, but faster frames, because the thinner
-  kernels need fewer reads. The pack is 20.6 MB (was 16.9), 12.5 MB gzipped (was 9.9).
+  kernels need fewer reads. The pack is 6.9 MB (was 5.3), 4.3 MB gzipped (was 3.3).
 * **Weakest drawings**: 459, 437 and 461 (fine SSIM 0.90–0.91), where the green smudge
   and the ghost sheets are.
 
