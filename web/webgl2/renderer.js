@@ -27,7 +27,7 @@ const TW = 960, TH = 540;
 const MAX_TAPS = 128;       // uniform array size of the blur shaders
 const TILE = 8;             // tile side in trace px
 const MAX_BIN = 16;         // largest bin side in trace px
-const SOFT_MIN = 2.5;         // layers 1 and 2 are binned while their blur stays >= this many bins
+const SOFT_MIN = 2;         // layers 1 and 2 are binned while their blur stays >= this many bins
 
 // Instanced tile rectangles, in pixels of the padded canvas / uDiv.
 const VS_RECT = `#version 300 es

@@ -19,7 +19,7 @@ thin as they'd be if the clip had been made in 4K.
 The result is saved in the same format as fit.py's, with the splines sampled
 every ~VSTEP px, so src/traces.py and the browser player draw it unchanged.
 
-    python -m tools.trace.smooth --all --jobs 4                 # -> out/traces/, about 2 h on 4 CPU cores
+    python -m tools.trace.smooth --all --jobs 4                 # -> out/traces/, about 4 h on 4 CPU cores
     python -m tools.trace.smooth --frames 21 251 --out /tmp/t   # a few drawings
     python -m tools.trace.smooth --frames 21 251 --fit-look --out /tmp/t   # fit the look too, per drawing
 """
@@ -34,9 +34,13 @@ import subprocess
 import sys
 import time
 
-import numpy as np
-import torch
-import torch.nn.functional as F
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):      # one core per drawing, or --jobs gets far slower
+    os.environ.setdefault(_v, "1")
+
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+import torch.nn.functional as F  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
@@ -73,6 +77,11 @@ ROUNDS = ((12, 3.0, 0.03, 3, 35), (14, 1.0, 0.03, 2, 35), (18, 0.4, 0.02, 2, 35)
 FINE = 40           # iterations at the end, drawn at twice the clip's size
 
 
+# Rounds for a drawing that still misses a piece of a line after that (same fields)
+FILL = ((12, 0.1, 0.02, 2, 20), (12, 0.1, 0.006, 1, 30))
+GAP = 80            # clip px a missing piece must cover to count
+
+
 class RowCanvas(T.Canvas):
     """A Canvas for rows y0..y1 only: quiet drawings light a small band of the frame."""
 
@@ -103,6 +112,12 @@ def clip_frames(frames, path=CLIP_PATH):
     p.kill()
 
 
+def hidden_columns():
+    """[720, 1280] bool: the strips that --hide keeps from the fit, 6 clip px wide, one in every 48."""
+    x = np.arange(round(T.TW * CLIP))
+    return np.broadcast_to(x % 48 >= 42, (round(T.TH * CLIP), len(x)))
+
+
 def soften(img, sigma):
     """Small Gaussian blur of [C, H, W] with repeated edges; a few shifted sums are faster than a convolution here."""
     r = max(1, math.ceil(3 * sigma))
@@ -114,7 +129,7 @@ def soften(img, sigma):
 
 
 def bspline_matrix(n_ctrl: int, n_out: int) -> np.ndarray:
-    """[n_out, n_ctrl] clamped uniform cubic B-spline basis (rows sum to 1)."""
+    """[n_out, n_ctrl] clamped uniform cubic B-spline basis (rows sum to 1)"""
     k = min(3, n_ctrl - 1)
     t = np.concatenate([np.zeros(k), np.linspace(0, 1, n_ctrl - k + 1), np.ones(k)])
     u = np.linspace(0, 1, n_out)
@@ -367,6 +382,25 @@ class Smooth:
                 out.append({k: v[a:b] for k, v in s.items()})
         self.strands = out
 
+    def gaps(self):
+        """Clip px in pieces of the picture that are clearly lit in the clip and dark here."""
+        with torch.no_grad():
+            out = self.render(self.params(), 1)
+        lit, drawn = (cv2.GaussianBlur(v[1].numpy(), (0, 0), 3.3) for v in (self.ref.rgb, out))
+        missing = ((lit > 16) & (drawn < 0.35 * lit)).astype(np.uint8)
+        area = cv2.connectedComponentsWithStats(missing)[2][1:, cv2.CC_STAT_AREA]
+        return int(area[area >= GAP].sum())
+
+    def fill(self):
+        """Trace again what is missing. Short runs count here: a steep line spans few columns."""
+        for mx, gain, tau, er, it in FILL:
+            self.add(mx, gain, tau, er, min_len=3)
+            self.optimise(it, 1, lr=0.5)
+            self.prune()
+        self.optimise(20, 2, lr=0.4)
+        self.prune()
+        return self
+
     def fit(self, fit_look=False, fine=FINE, verbose=False):
         t0 = time.time()
         for mx, gain, tau, er, it in ROUNDS:
@@ -378,6 +412,8 @@ class Smooth:
         if fine:
             m = self.optimise(fine, 2, lr=0.5, fit_look=fit_look)
             self.prune()
+        if self.keep is None and not fit_look and self.gaps():
+            self.fill()
         if verbose:
             print(f"   fine ssim {m['ssim']:.4f} color {m['color']:.4f}  {time.time() - t0:.0f}s", flush=True)
         return self
@@ -405,10 +441,10 @@ class Smooth:
 
 # ------------------------------------------------------------------ driver
 def fit_one(job):
-    (c, bgr), out, fit_look = job
+    (c, bgr), out, fit_look, hide = job
     torch.set_num_threads(1)
     t0 = time.time()
-    f = Smooth(bgr, LOOK).fit(fit_look=fit_look)
+    f = Smooth(bgr, LOOK, mask=~hidden_columns() if hide else None).fit(fit_look=fit_look)
     f.save(c, out, {"time": time.time() - t0})
     return f"c{c:04d}: {len(f.strands)} strands, {f.numbers()} numbers, {time.time() - t0:.0f}s"
 
@@ -420,6 +456,7 @@ def main():
     ap.add_argument("--out", default=T.TRACE_DIR)
     ap.add_argument("--jobs", type=int, default=1, help="drawings fitted at the same time, one CPU core each")
     ap.add_argument("--fit-look", action="store_true", help="fit the look (all but the line widths) per drawing instead of using LOOK")
+    ap.add_argument("--hide", action="store_true", help="hide strips of the clip from the fit, to test it on them (heldout.py --hidden)")
     ap.add_argument("--skip-done", action="store_true", help="keep drawings already in --out (resume)")
     args = ap.parse_args()
     frames = CONTENT if args.all else [T.content_index(f) for f in args.frames or []]
@@ -429,7 +466,7 @@ def main():
     with open(os.path.join(args.out, "look.json"), "w") as f:
         json.dump(LOOK, f, indent=1)
     with multiprocessing.get_context("spawn").Pool(args.jobs) as pool:
-        for line in pool.imap_unordered(fit_one, ((f, args.out, args.fit_look) for f in clip_frames(frames))):
+        for line in pool.imap_unordered(fit_one, ((f, args.out, args.fit_look, args.hide) for f in clip_frames(frames))):
             print(line, flush=True)
 
 
