@@ -31,6 +31,10 @@ All bytes that vary little sit together, because hosts send the file with gzip.
 Each drawing can be read once its blob is there. The json has the look (sigma, A,
 soft_sigma, offset, haze_rgb, ...), per drawing where that differs from the rest.
 
+The base line and the ding's ring are not in there: the json's `formulas` say how
+web/webgl2/formulas.js draws them (tools/layers/formulas.py). --traced packs the
+traces whole, without formulas, to compare the player with src/traces.py.
+
 The float32 pack has version 1: lens u32, then x, y, b, u, haze and tint as f32, each
 at an offset given in the index.
 """
@@ -47,11 +51,22 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import curves  # noqa: E402  (before numpy: sets its thread count)
 import numpy as np  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from tools.layers import formulas  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 Q_OFF, Q_SCALE, B_SCALE, HAZE_SCALE, B_MAX = 48.0, 64.0, 4096.0, 4096.0, 3.0
 TINT_STEPS, TINT_GRID = 4, (135, 240)      # finish.py rounds to TINT_STEPS levels per factor of two
 LIMITS = {"x": 1 / 100, "y": 1 / 100, "b": 1 / 4000, "u": 1 / 200, "haze": 1 / 2000, "tint": 1e-3}   # largest errors accepted
+
+
+def pieces(fr, spec):
+    """[(vertices [n, 4] of a traced strand, first, end)]: what to pack of each, all of it without `spec`."""
+    v = np.stack([fr[k] for k in "xybu"], 1)
+    strands = np.split(v, np.cumsum(fr["lens"])[:-1])
+    if spec is None:
+        return [(s, 0, len(s)) for s in strands]
+    return [(strands[i], a, e) for i, a, e in formulas.cut((fr["c"] - 1) // 2, strands, spec)]
 
 
 def read(path, base_look):
@@ -80,6 +95,15 @@ def points(c, m, skip, count):
     return (B @ c)[skip:skip + count]
 
 
+def unused_flat(c, m, skip, count):
+    """Control points that no packed vertex needs, set to the next one that is needed: they then cost almost nothing."""
+    s = np.array([skip, skip + count - 1]) * (len(c) - 3) / (m - 1)
+    first, last = np.minimum(s.astype(int), len(c) - 4) + [0, 3]
+    c = c.copy()
+    c[:first], c[last + 1:] = c[first], c[last]
+    return c
+
+
 def fold(v, order):
     """Differences of the given order, with small numbers of either sign made small."""
     for _ in range(order):
@@ -90,21 +114,25 @@ def fold(v, order):
 
 def encode(fr):
     """(index entry, blob, largest error of each kind) of one drawing."""
-    v = np.stack([fr[k] for k in "xybu"], 1).astype(float)
-    v[:, 2] = np.clip(v[:, 2], 0, B_MAX)
-    table, qs, out, s = [], [], [], 0
-    for l in fr["lens"]:
-        part = v[s:s + l]
-        c, m, skip = curves.strand_curve(part)
+    table, qs, misses, fitted = [], [], [], {}
+    for whole, a, e in fr["pieces"]:
+        whole = whole.astype(float)
+        whole[:, 2] = np.clip(whole[:, 2], 0, B_MAX)
+        part, l = whole[a:e], e - a
+        key = whole.tobytes()
+        if key not in fitted:
+            fitted[key] = curves.strand_curve(whole)
+        c, m, skip = fitted[key]
+        if len(c) != len(whole):
+            c, skip = unused_flat(c, m, skip + a, l), skip + a
         q, back = quantise(c)
-        got = points(back, m, skip, l)
-        if (np.abs(got - part).max(0) > [LIMITS[k] for k in "xybu"]).any():
+        got = points(back, m, skip, l) if len(c) < l else None
+        if got is None or (np.abs(got - part).max(0) > [LIMITS[k] for k in "xybu"]).any():
             m, skip = l, 0
             q, got = quantise(part)
         table.append((l, len(q), m, skip))
         qs.append(q)
-        out.append(got)
-        s += l
+        misses.append(np.abs(got - part).max(0))
     H, W = fr["haze"].shape[1:]
     r0, r1 = curves.lit_rows(fr["haze"].max(0))
     grid = [curves.haze_controls(h, r0, r1) for h in fr["haze"]]
@@ -121,7 +149,7 @@ def encode(fr):
     x, y, b, h = halves
     blob = b"".join([np.array(table, "<u2").reshape(-1, 4).T.tobytes(), x[:, 0].tobytes(), y[:, 0].tobytes(), b[:, 0].tobytes(), u.tobytes(),
                      h[:, 0].tobytes(), qt.tobytes(), x[:, 1].tobytes(), y[:, 1].tobytes(), b[:, 1].tobytes(), h[:, 1].tobytes()])
-    err = np.abs(np.concatenate(out) - v).max(0) if out else np.zeros(4)
+    err = np.max(misses, 0) if misses else np.zeros(4)
     err = {**dict(zip("xybu", err)), "haze": np.abs(haze - fr["haze"]).max(), "tint": np.abs(qt / TINT_STEPS - fr["tint"]).max()}
     entry = {"c": fr["c"], "n_strands": len(table), "size": len(blob), "haze": list(grid.shape[1:]), "haze_rows": [r0, r1],
              "haze_shape": [H, W], "look": fr["look"]}
@@ -173,19 +201,27 @@ def main():
     ap.add_argument("--traces", default=os.path.join(ROOT, "out", "traces"))
     ap.add_argument("--out", help="default web/data/traces.bin (or traces_f32.bin)")
     ap.add_argument("--float32", action="store_true", help="store every vertex as float32 (no rounding)")
+    ap.add_argument("--traced", action="store_true", help="keep the traced base line and ring instead of their formulas")
     ap.add_argument("--jobs", type=int, default=os.cpu_count(), help="drawings worked on at the same time")
     args = ap.parse_args()
     out = args.out or os.path.join(ROOT, "web", "data", "traces_f32.bin" if args.float32 else "traces.bin")
     with open(os.path.join(args.traces, "look.json")) as f:
         base_look = json.load(f)
     drawings = [read(p, base_look) for p in sorted(glob.glob(os.path.join(args.traces, "c*.npz")))]
+    extra = {}
+    if not args.traced:
+        extra["formulas"] = formulas.spec()
+    for d in drawings:
+        d["pieces"] = pieces(d, extra.get("formulas"))
+        v = np.concatenate([s[a:e] for s, a, e in d["pieces"]])
+        d.update({"lens": np.array([e - a for _, a, e in d["pieces"]]), **{k: v[:, i] for i, k in enumerate("xybu")}})
     if args.float32:
         version, meta = 1, pack_float32(drawings)
     else:
         version, meta = 2, {"dtype": "curves", "q_off": Q_OFF, "q_scale": Q_SCALE, "b_scale": B_SCALE, "haze_scale": HAZE_SCALE, "tint_steps": TINT_STEPS, "tint": TINT_GRID,
                             **dict(pack_curves(drawings, args.jobs))}
     body = meta.pop("body")
-    js = json.dumps({"version": version, **meta}, separators=(",", ":")).encode()
+    js = json.dumps({"version": version, **extra, **meta}, separators=(",", ":")).encode()
     js += b" " * (-(12 + len(js)) % 4)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, "wb") as f:

@@ -1,4 +1,5 @@
 // Loader for the binary written by tools/web/pack_traces.py, which describes it.
+import { drawing, formulaStrokes } from './formulas.js';
 
 /**
  * Fetch a pack and read it as it arrives. Resolves once the index is in; the
@@ -165,9 +166,18 @@ function pairTint(planes, scale) {
   return out;
 }
 
+/** Write the strokes that come from formulas to the end of the vertex arrays. */
+function addStrokes(more, c, to) {
+  let at = to.x.length - more.reduce((a, s) => a + s.n, 0);
+  for (const s of more) { s.write(drawing(c), to, at); at += s.n; }
+}
+
 function decodeCurves({ meta, buf }, fr) {
   const S = fr.n_strands, table = new Uint16Array(buf.slice(fr.start, fr.start + 8 * S));
-  const lens = Uint32Array.from(table.subarray(0, S)), n = table.subarray(S, 2 * S), m = table.subarray(2 * S, 3 * S), skip = table.subarray(3 * S);
+  const more = formulaStrokes(meta.formulas, fr.c), lens = new Uint32Array(S + more.length);
+  lens.set(table.subarray(0, S));
+  more.forEach((s, k) => { lens[S + k] = s.n; });
+  const n = table.subarray(S, 2 * S), m = table.subarray(2 * S, 3 * S), skip = table.subarray(3 * S);
   const N = n.reduce((a, v) => a + v, 0), total = lens.reduce((a, v) => a + v, 0);
   const [gh, gw] = fr.haze || meta.haze, [h, w] = fr.haze_shape || meta.haze_shape;
   let at = fr.start + 8 * S;
@@ -178,6 +188,7 @@ function decodeCurves({ meta, buf }, fr) {
   const cx = unfold(x0, bytes(N), n, 1, 'x'), cy = unfold(y0, bytes(N), n, 2, 'y'), cb = unfold(b0, bytes(N), n, 2, 'b'), h1 = bytes(3 * gh * gw);
 
   const x = new Float32Array(total), y = new Float32Array(total), b = new Float32Array(total), u = new Float32Array(total);
+  addStrokes(more, fr.c, { x, y, b, u });
   const pos = 1 / meta.q_scale, off = meta.q_off, light = 1 / meta.b_scale, width = 2 / 255;
   for (let k = 0, c = 0, i = 0; k < S; c += n[k++]) {
     if (n[k] === lens[k]) {                      // the control points are the vertices
@@ -222,9 +233,11 @@ export function decodeFrame(pack, c) {
   if (!fr) return null;
   if (meta.dtype === 'curves') return decodeCurves(pack, fr);
   const [h, w] = fr.haze_shape, f32 = (name, n) => new Float32Array(buf, base + fr.off[name], n);
-  const [x, y, b, u] = ['x', 'y', 'b', 'u'].map((k) => f32(k, fr.n_verts));
+  const more = formulaStrokes(meta.formulas, c), all = fr.n_verts + more.reduce((a, s) => a + s.n, 0);
+  const [x, y, b, u] = ['x', 'y', 'b', 'u'].map((k) => { const v = new Float32Array(all); v.set(f32(k, fr.n_verts)); return v; });
+  addStrokes(more, c, { x, y, b, u });
   const [th, tw] = meta.tint, hz = f32('haze', 3 * h * w);
-  return { c, lens: new Uint32Array(buf, base + fr.off.lens, fr.n_strands), x, y, b, u,
+  return { c, lens: Uint32Array.from([...new Uint32Array(buf, base + fr.off.lens, fr.n_strands), ...more.map((s) => s.n)]), x, y, b, u,
     haze: colourHaze([0, 1, 2].map((k) => hz.subarray(k * h * w, (k + 1) * h * w)), fr.look.haze_rgb), hazeW: w, hazeH: h,
     tint: pairTint(f32('tint', 2 * th * tw), meta.tint_steps), tintW: tw, tintH: th, tintSteps: meta.tint_steps, look: fr.look };
 }
