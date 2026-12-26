@@ -55,11 +55,13 @@ if (!values.check) await withPhone({ ...phone, network: values.network }, 'speed
         }
         continue;
       }
-      const { passes, changes, lost } = kind === 'still' ? await measureStill(session, url)
+      const { passes, changes, lost, open } = kind === 'still' ? await measureStill(session, url)
         : await measureStory(session, url, { rest: +values.rest, passes: +values.passes });
       say(table(['Pass', 'Part of page', 'pictures/s', 'fps', 'worst ms', 'script ms', 'canvas', 'download done'],
         passes.flatMap((rows, n) => rows.map((r, i) => [n + 1, `${i + 1} of ${rows.length}`, r.pictures.toFixed(1),
           r.fps.toFixed(1), r.worst.toFixed(0), r.script.toFixed(1), r.size, r.loaded ? 'yes' : 'no']))) + '\n');
+      const at = (s) => (s === null ? 'unknown' : `${s.toFixed(1)} s`);
+      say(`After opening the page: text at ${at(open.text)}, first picture at ${at(open.picture)}, playing at ${at(open.playing)}, download done at ${at(open.loaded)}\n`);
       say(`Graphics cut off ${lost} times. Canvas sizes: ${changes.map((c) =>
         `${c.size} at ${c.s.toFixed(1)} s (${Math.round(c.at * 100)} % down)`).join(', ')}\n`);
     } catch (e) {

@@ -59,7 +59,12 @@ It needs the repository secrets `BROWSERSTACK_USERNAME` and
 - **`canvas`** is the resolution at the end of that part. The line below the
   table lists every change.
 
-The page needs no hooks: `story.mjs` counts the renderer's `drawArrays(POINTS)`
+- **`After opening the page`** says when the text, the first picture and the
+  moving waveform appeared, and when the traces had arrived. The page reports
+  the first picture and the start itself, with `performance.mark()`; the other
+  two come from the browser. `network` makes the differences visible.
+
+For the rest, the page needs no hooks: `story.mjs` counts the renderer's `drawArrays(POINTS)`
 calls, one per picture. If the renderer stops using them, update it.
 
 ## How far to trust it

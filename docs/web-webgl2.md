@@ -11,12 +11,12 @@ level when it reads the lossless pack.
 ```
 python3 -m http.server 8000                   # from the repo root
 # open http://localhost:8000/web/webgl2/
-python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (17 MB, numpy only)
-python3 tools/web/pack_traces.py --float32    # optional lossless pack -> web/data/traces_f32.bin (37 MB)
+python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (5 MB, numpy only)
+python3 tools/web/pack_traces.py --float32    # optional pack of every vertex, no rounding -> web/data/traces_f32.bin (37 MB)
 ```
 
 `web/data/traces.bin` is committed, so there is no build step. Re-pack and
-commit it only when `out/traces/` changes: each version adds about 13 MB to
+commit it only when `out/traces/` changes: each version adds about 3 MB to
 the history. The rest of `web/data/` is gitignored.
 
 On a push to `main`, `.github/workflows/deploy.yaml` publishes the story page
@@ -37,7 +37,7 @@ the `data-` attributes on the page's sections say which stage each one shows. It
 also drops the strand parts that are off screen or black: a phone held upright
 shows about a quarter of the picture's width. The workflows come
 from `static-website-template`; only `.github/actions/build` is specific to
-this repo. It runs `tools/web/compact_pack.mjs` on the pack (see below). PR previews on surge.sh run only if a `SURGE_TOKEN` secret is set.
+this repo. PR previews on surge.sh run only if a `SURGE_TOKEN` secret is set.
 
 Controls: play/pause (or Space), the scrub bar, the ← → keys to step one
 frame, a loop checkbox, and a resolution selector (960×540, 1920×1080,
@@ -64,24 +64,31 @@ canvas take up to about 12 MB at 960×540, 47 MB at 1080p and 185 MB at 4K
 
 ## Pack format (`tools/web/pack_traces.py`)
 
-The file is a header, a JSON index, then one blob per content frame:
-- **lens:** u32 strand lengths.
-- **x, y:** u16 of `(v + 48) · 64`, so 1/64 trace px. The largest error over
-  the clip is 0.0078 px.
-- **b:** u16 of `b / 3`.
-- **u:** u8 of `u / 2`.
-- **haze:** a 68×120 f16 grid.
+`tools/trace/smooth.py` fits each strand as a cubic B-spline with a control
+point every ~6 px, and the haze as a 23×40 grid. It then saves a vertex every
+~2 px and the grid enlarged to 68×120, which is over three times as many numbers.
+`tools/web/curves.py` finds the fitted numbers again, the pack holds those, and
+`decodeFrame()` in `web/webgl2/pack.js` works out the vertices. The recovery is
+exact: only the right number of control points hits all vertices. What isn't such
+a spline is stored point by point.
 
-The index holds each frame's look (`sigma`, `A`, `soft_sigma`, `offset`,
-`haze_rgb`). The pack is 16.9 MB, or 13.1 MB with gzip -9; the f32 pack is
-37.1 MB. `python -m http.server` sends neither compressed, so a real host
-should serve them with gzip or Brotli.
+| | file | sent with gzip |
+|---|---|---|
+| every vertex, rounded, as differences (before) | 16.9 MB | 9.9 MB |
+| **control points** | **5.3 MB** | **3.3 MB** |
 
-The deployed pack is a lossless rewrite by `tools/web/compact_pack.mjs`, made
-to gzip better: x and y hold differences between vertices, and x, y and haze
-are split into low and high bytes. GitHub Pages' gzip then sends about 9.9 MB
-instead of 13.1 MB (measured with zlib level 6). `"delta": true` in the index
-marks it, and the player reads both forms. The committed pack is the plain one.
+- **Precision:** x and y are rounded to 1/64 px as before, so no vertex is off by
+  more than 1/128 px. The largest errors in b, u and haze are 0.00012, 0.0039
+  and 0.0002. Compared with drawings from the unrounded traces, the old and the new
+  pack are equally close: 0.05 to 0.08 of 255 levels on average.
+- **Decoding** takes no longer than before (0.4 to 0.5 ms a drawing in Chromium).
+- **Hosts must send it with gzip,** as GitHub Pages does. `python -m http.server`
+  doesn't.
+- **Not done:** an entropy coder made for this data would save roughly another
+  0.5 MB, at the cost of a slower and more complex reader.
+
+The layout is described at the top of `pack_traces.py`. `--float32` writes a pack
+of every vertex to compare with.
 
 ## Rendering (`web/webgl2/renderer.js`)
 
@@ -164,7 +171,7 @@ Lossless pack (`traces_f32.bin`), frames 21, 101, 251, 345 and 421:
 | 1080p | 1 | ≤ 0.002 | 75–77 dB | 0.9999–1.0000 | 1.0000 | 0.9997–0.9999 | 0.9997–0.9999 |
 | 4K | 2 | ≤ 0.015 | 66–83 dB | 0.9997–1.0000 | 0.9999–1.0000 | 0.9995–0.9999 | 0.9998–0.9999 |
 
-Default quantised pack (`traces.bin`), same frames:
+The quantised pack of that time, same frames:
 
 | scale | max abs diff | mean abs diff | PSNR | fine SSIM | ssim_blur | color | energy |
 |---|---|---|---|---|---|---|---|
