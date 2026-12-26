@@ -122,7 +122,7 @@ class FrameFit:
         look_t = look_t or self.look_t
         cv = self.canvas(s)
         E = T.exposure(cv, self._strand_dict(P), look_t, F.softplus(P["hz"]))
-        out = T.tonemap(E, look_t["offset"])
+        out = T.tonemap(E, look_t)
         return T.downscale(out, s)
 
     def lit(self, out):
