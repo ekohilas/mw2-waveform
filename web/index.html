@@ -26,13 +26,27 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   /* The canvas stays put behind the page. Its opacity over black is the dimming. */
   #stage { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; overflow: hidden; }
   /* The whole 16:9 picture, large enough to cover the screen. The script zooms it. */
-  #picture { position: absolute; left: 50%; top: 50%; width: max(100vw, 177.78vh); width: max(100vw, 177.78lvh); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); }
+  .picture { position: absolute; left: 50%; top: 50%; width: max(100vw, 177.78vh); width: max(100vw, 177.78lvh); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); }
   @media (orientation: portrait) { #picture:not(.placed) { width: 100vw; } }   /* the opening screen, before the script runs */
   #picture img, #picture canvas { position: absolute; top: 0; left: 50%; width: 100%; height: 100%; transform: translateX(-50%); }
   #picture canvas { visibility: hidden; }
   .drawn #picture canvas { visibility: visible; }
   .drawn #picture img { display: none; }
   main { position: relative; }
+  /* A window onto the original clip. It scrolls with the page, but the clip in it
+     stays put, exactly over the waveform: clip-path also clips fixed children. */
+  .compare { display: grid; grid-template-columns: 1fr clamp(180px, 40vw, 720px) 1fr; padding: 45vh 0; }
+  .pane { position: relative; grid-column: 2; height: 170vh; clip-path: inset(0); }
+  .pane .screen { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; overflow: hidden; background: #000; }
+  .pane video { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pane::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--lit); }
+  .compare > * { visibility: hidden; }
+  .compare.ready > * { visibility: visible; }
+  /* The labels stay in view while the window passes. */
+  .tag { position: sticky; z-index: 1; top: 14vh; width: fit-content; height: fit-content; margin: 14px 12px; padding: 4px 10px; font-size: 16px; line-height: 1.4; background: #0b120a; border-radius: 4px; }
+  .compare > .tag { grid-column: 1; grid-row: 1; justify-self: end; }
+  .pane .tag { color: #0b120a; background: var(--lit); font-weight: 500; }
+  @media (max-width: 600px) { .tag { margin-inline: 8px; padding-inline: 8px; font-size: 14px; } .tag span { display: none; } }
   h1, h2, .figure { font-family: "Saira Condensed", Saira, sans-serif; font-weight: 600; line-height: 1.05; margin: 0; text-wrap: balance; }
   h1 { font-size: clamp(38px, 5.4vw, 64px); }
   h2 { font-size: clamp(32px, 3.8vw, 46px); }
@@ -56,7 +70,7 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 </head>
 <body>
 <!-- poster.jpg is the first frame of the animation: npm run still -->
-<div id="stage"><div id="picture" role="img" aria-label="A glowing green waveform pulsing on a black background">
+<div id="stage"><div id="picture" class="picture" role="img" aria-label="A glowing green waveform pulsing on a black background">
   <img src="poster.jpg" alt="" fetchpriority="high">
   <canvas id="c"></canvas>
 </div></div>
@@ -94,11 +108,24 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   </section>
   <section data-zoom="2.2">
     <h2>Your browser is drawing it now</h2>
-    <p>There's no video file behind this text. Curves have no fixed resolution, so your graphics card draws the strands at a size that suits your screen, up to 4K.</p>
+    <p>There's no video behind this text. Curves have no fixed resolution, so your graphics card draws the strands at a size that suits your screen, up to 4K.</p>
     <div class="figure">264,000</div>
     <p>points of light in the heaviest pictures</p>
     <p class="behind">Behind this text: the same close-up as at the start, without the softening.</p>
   </section>
+  <section data-zoom="2.2">
+    <h2>Check it against the original</h2>
+    <p>Keep scrolling, and a tall window opens onto the teaser's own footage. It plays in step with the drawing on both sides, so you can follow each line across the edges.</p>
+  </section>
+  <div class="compare" data-zoom="2.2" data-dim="1">
+    <p class="tag">Redrawn<span> by your browser</span></p>
+    <div class="pane">
+      <div class="screen"><div class="picture">
+        <video src="original.mp4" muted loop playsinline disablepictureinpicture preload="none" aria-label="The original teaser footage"></video>
+      </div></div>
+      <p class="tag">Original<span> footage</span>, 720p</p>
+    </div>
+  </div>
   <section>
     <h2>It copies the look, not the recipe</h2>
     <p>The curves reproduce what each picture shows. They don't explain the code that first made it: how the strands move, how they interact, or where the ghostly shapes come from. That part is still open.</p>
@@ -106,7 +133,7 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   <footer>
     <h2>See every line</h2>
     <p><a href="webgl2/?scale=4&amp;autoplay=1">Open the player in 4K</a> to step through it frame by frame, or <a href="https://github.com/ekohilas/mw2-waveform">read the code</a>.</p>
-    <small>Unofficial fan project, not affiliated with or endorsed by Activision or Infinity Ward. Modern Warfare is a trademark of Activision.</small>
+    <small>Unofficial fan project, not affiliated with or endorsed by Activision or Infinity Ward. Modern Warfare is a trademark of Activision, and the original footage belongs to Activision.</small>
   </footer>
 </main>
 <button id="play" hidden>Pause</button>
@@ -117,12 +144,14 @@ import { stageFrame, cropFrame } from './stages.js';
 
 const FPS = 60000 / 1001, LAST = 539;
 const FIRST = 30;                                // frames to download before playing starts: then it arrives faster than it plays, from 3 Mbit/s on
+const AHEAD = 0.058;                             // seconds from drawing to the screen, where a video frame is announced late
 const GAP = 0.8;                                 // brightness of the waveform between two texts, where the stage changes
 const SLOW_MS = 24, VERY_SLOW_MS = 32;           // draw smaller when ticks take longer than this on average, twice in a row or once,
 const SAMPLE_MS = 700, WARM_UP = 5;              // measured over this long, after this many ticks at a new size
 const $ = (id) => document.getElementById(id);
 let canvas = $('c');
-const stage = $('stage'), picture = $('picture'), button = $('play');
+const stage = $('stage'), pictures = document.querySelectorAll('.picture'), button = $('play');
+const compare = document.querySelector('.compare'), clipScreen = compare.querySelector('.screen'), clip = compare.querySelector('video');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -131,11 +160,12 @@ const smooth = (t) => t * t * (3 - 2 * t);
 // data-zoom, and data-dim, the brightness behind the text. The rest show the
 // finished picture.
 const FINISHED = { glow: 1, zoom: 1, soft: 0, dim: 0.28 };
-const screens = [...document.querySelectorAll('header, section, footer')].map((el) => {
+const screens = [...document.querySelectorAll('header, section, .compare, footer')].map((el) => {
   const look = { ...FINISHED };
   for (const k in look) if (el.dataset[k]) look[k] = +el.dataset[k];
   if (calm) look.zoom = 1;
   look.fit = el.tagName === 'HEADER';
+  look.gap = el === compare ? 1 : GAP;
   return { el, look };
 });
 let view = { ...FINISHED };
@@ -165,10 +195,13 @@ function onScroll() {
     const top = el.firstElementChild.getBoundingClientRect().top, bottom = [...el.querySelectorAll(':scope > :not(.behind)')].pop().getBoundingClientRect().bottom;
     clear = Math.min(clear, Math.max(top - mid, mid - bottom) / h);
   }
-  const between = i > 0 && i < screens.length - 2 ? GAP : 1;
+  const between = i > 0 && i < screens.length - 2 ? a.gap + (b.gap - a.gap) * t : 1;
   stage.style.opacity = view.dim + (between - view.dim) * smooth(clamp01((clear - 0.06) / 0.2));
-  picture.classList.add('placed');
-  picture.style.transform = `translate(-50%, -50%) scale(${view.zoom})`;
+  clipScreen.style.opacity = stage.style.opacity;
+  for (const p of pictures) {
+    p.classList.add('placed');
+    p.style.transform = `translate(-50%, -50%) scale(${view.zoom})`;
+  }
   redraw();
 }
 addEventListener('scroll', onScroll, { passive: true });
@@ -279,9 +312,55 @@ async function start() {
     queued = true;
     requestAnimationFrame(() => { queued = false; show(); });
   };
+  // The original clip plays only near its window, and then it sets the clock, so
+  // that the drawing and the clip show the same picture. Clip frame k is output
+  // frame k + 1 (reference/README.md).
+  let near = false, blocked = false;
+  const leads = () => near && !clip.paused && clip.readyState > 2;
+  const clipTime = () => (Math.max(0, frame - 1) + 0.5) / FPS;
+  const follow = (time) => { clock = Math.min(LAST + 0.5, Math.floor(time * FPS + 0.01) + 1.5) / FPS * 1000; };
+  /** Start or stop the clip, whichever fits the page now. */
+  function cue() {
+    if (!near || !playing) clip.pause();
+    if (!near || !has(LAST)) return;
+    if (playing && !clip.paused) return;
+    clip.currentTime = clipTime();
+    if (playing) clip.play().catch((e) => {
+      if (e.name !== 'NotAllowedError' || !near) return;
+      // A phone that saves power plays video only after a tap: compare a still
+      // picture until then.
+      blocked = true;
+      setPlaying(false);
+    });
+  }
+  for (const e of ['seeked', 'playing']) clip.addEventListener(e, () => compare.classList.add('ready'));
+  clip.addEventListener('error', () => compare.classList.remove('ready'));
+  // Chrome announces a frame just before it shows it, in time to draw the same
+  // picture. Safari announces it about 30 ms after: draw for the moment when the
+  // drawing will reach the screen instead.
+  let announced = false;
+  if (clip.requestVideoFrameCallback) {
+    const onFrame = (_, { mediaTime, expectedDisplayTime }) => {
+      announced = expectedDisplayTime > performance.now() - 4 && Math.abs(mediaTime - clip.currentTime) < 0.25;
+      if (announced && leads()) follow(mediaTime);
+      clip.requestVideoFrameCallback(onFrame);
+    };
+    clip.requestVideoFrameCallback(onFrame);
+  }
+  new IntersectionObserver(([e]) => {
+    near = e.isIntersecting;
+    if (!near && blocked) { blocked = false; setPlaying(true); } else cue();
+  }, { rootMargin: '60% 0px' }).observe(compare);
+  // Fetch the clip some screens ahead, but not for readers who never get there.
+  new IntersectionObserver(([e], o) => {
+    if (e.isIntersecting) { clip.preload = 'auto'; o.disconnect(); }
+  }, { rootMargin: '400% 0px' }).observe(compare);
+
   /** Move the clock by dt ms. False until there is enough to play. */
   function advance(dt) {
-    if (has(LAST)) {
+    if (leads()) {
+      if (!announced) follow(clip.currentTime + AHEAD);
+    } else if (has(LAST)) {
       direction = 1;
       clock = (clock + dt) % ((LAST + 1) / FPS * 1000);
     } else {
@@ -315,9 +394,10 @@ async function start() {
     button.textContent = p ? 'Pause' : 'Play';
     if (p) { last = performance.now(); restartTiming(); requestAnimationFrame(tick); }
     else redraw();                               // the last picture may be from just before a scroll
+    cue();
   }
-  button.onclick = () => setPlaying(!playing);
-  document.addEventListener('visibilitychange', () => { last = performance.now(); restartTiming(); });
+  button.onclick = () => { blocked = false; setPlaying(!playing); };
+  document.addEventListener('visibilitychange', () => { last = performance.now(); restartTiming(); cue(); });
 
   // Phones can take the graphics context away when memory runs short. Carry on
   // at a lower resolution with a new canvas, since the old one may never recover.
@@ -344,6 +424,7 @@ async function start() {
   button.hidden = false;
   setPlaying(playing);
   await pack.whole;
+  cue();
 }
 
 // Without WebGL2 or the traces, the story still reads over a still picture.
@@ -352,6 +433,8 @@ function showStill(e) {
   document.body.classList.remove('drawn');
   document.body.classList.add('still');
   button.hidden = true;
+  // Nothing to compare the original with: leave out its window and the text before it.
+  screens.splice(screens.findIndex(({ el }) => el === compare) - 1, 2).forEach(({ el }) => el.remove());
 }
 start().catch(showStill);
 </script>

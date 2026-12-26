@@ -39,7 +39,7 @@ export async function iphones() {
     .map(({ device, os_version }) => ({ device, os_version }));
 }
 
-/** Open Safari on a phone, run fn({ go, run }), and always hand the phone back. */
+/** Open Safari on a phone, run fn({ go, run, shoot }), and always hand the phone back. */
 export async function withPhone({ device, os_version, network }, name, fn) {
   const { value } = await call(`${HUB}/session`, {
     method: 'POST',
@@ -63,6 +63,8 @@ export async function withPhone({ device, os_version, network }, name, fn) {
       run: async (f, ...args) => (await call(`${at}/execute/sync`, {
         method: 'POST', body: { script: `return (${f}).apply(null, arguments)`, args },
       })).value,
+      /** Photograph the screen. Gives a PNG. */
+      shoot: async () => Buffer.from((await call(`${at}/screenshot`)).value, 'base64'),
     });
   } finally {
     await call(at, { method: 'DELETE' }).catch((e) => console.error(`Closing the session failed: ${e.message}`));

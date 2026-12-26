@@ -17,6 +17,9 @@ on:
       passes:
         description: How many times to scroll through, 24 s each (story only).
         default: "2"
+      at:
+        description: Where to photograph the page, as shares of it scrolled, such as 0,0.5 (look only).
+        default: "0"
 
 # Default to no permissions for safety and clarity.
 permissions: {}
@@ -43,12 +46,19 @@ jobs:
       # No npm ci: nothing but this repo's code runs next to the access key.
       - run: |
           set -f   # no wildcards in the page addresses
-          node tests/phone/measure.mjs --rest "$REST" --passes "$PASSES" ${NETWORK:+--network "$NETWORK"} $PAGES
+          node tests/phone/measure.mjs --rest "$REST" --passes "$PASSES" --at "$AT" ${NETWORK:+--network "$NETWORK"} $PAGES
         env:
           # As variables, so that their text can't become part of the script.
           PAGES: ${{ inputs.pages }}
           NETWORK: ${{ inputs.network }}
           REST: ${{ inputs.rest }}
           PASSES: ${{ inputs.passes }}
+          AT: ${{ inputs.at }}
           BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
           BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+      - uses: actions/upload-artifact@main
+        if: always()
+        with:
+          name: phone-pictures
+          path: tests/phone/results/
+          if-no-files-found: ignore

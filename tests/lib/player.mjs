@@ -10,7 +10,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mp4': 'video/mp4' };
 
 /** Static server for a checkout's root. Returns { url, close }. */
 export async function serve(root = ROOT) {
@@ -18,8 +18,13 @@ export async function serve(root = ROOT) {
     const p = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     const st = p.startsWith(root + path.sep) && fs.statSync(p, { throwIfNoEntry: false });
     if (!st || !st.isFile()) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream', 'content-length': st.size });
-    fs.createReadStream(p).pipe(res);
+    const head = { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream', 'accept-ranges': 'bytes' };
+    // Browsers seek in a video by asking for a part of the file.
+    const [, from, to] = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/) || [];
+    const start = +(from || 0), end = Math.min(+(to || st.size), st.size - 1);
+    if (from) head['content-range'] = `bytes ${start}-${end}/${st.size}`;
+    res.writeHead(from ? 206 : 200, { ...head, 'content-length': end - start + 1 });
+    fs.createReadStream(p, { start, end }).pipe(res);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return {

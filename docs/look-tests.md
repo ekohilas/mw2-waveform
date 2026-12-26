@@ -26,6 +26,8 @@ npm run test:look                   # about 2 minutes
 | a slice of a drawing against the whole one | a phone's close-up that differs from the full picture |
 | the story page's loading still against the first frame | a still left behind by new traces: run `npm run still` |
 | the story page at phone size | an opening picture that doesn't fit the width, or a close-up that doesn't cover the screen |
+| the window onto the original clip, playing and paused | a clip that shows another picture than the drawing next to it |
+| the story page where video can't start by itself, and without WebGL2 | a window that runs out of step or stays empty |
 | playback on a fake clock | wrong speed, skipped drawings, a broken loop |
 | story page playback on a fake clock | a picture drawn in one screen update instead of over two, or drawn again for every scroll step |
 

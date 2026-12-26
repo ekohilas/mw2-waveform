@@ -28,6 +28,7 @@ runs:
         DESTINATION: ${{ inputs.build_destination_path }}
       run: |
         mkdir -p "$DESTINATION/data"
-        cp web/index.html web/stages.js web/poster.jpg "$DESTINATION/"
+        # original.mp4 is a link to the clip in reference/; cp copies the clip.
+        cp web/index.html web/stages.js web/poster.jpg web/original.mp4 "$DESTINATION/"
         cp -r web/webgl2 "$DESTINATION/"
         cp web/data/traces.bin "$DESTINATION/data/"

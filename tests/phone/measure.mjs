@@ -2,11 +2,13 @@
 //   node tests/phone/measure.mjs --check       # only show the phone; uses no testing time
 //   node tests/phone/measure.mjs story=URL     # scroll through a story page
 //   node tests/phone/measure.mjs still=URL     # watch it from the top
+//   node tests/phone/measure.mjs look=URL --at 0.5,0.7   # photograph it, scrolled half way and 70 %
 // For story: --rest 20 stays at the top first, --passes 1 scrolls once.
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { plan, iphones, withPhone } from './browserstack.mjs';
-import { measureStill, measureStory } from './story.mjs';
+import { thumb } from './thumb.mjs';
+import { lookAt, measureStill, measureStory } from './story.mjs';
 
 // The phone to be fast on, then its closest match: the same chip, and a
 // slightly larger screen. The first one on offer is used.
@@ -16,12 +18,12 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     check: { type: 'boolean' }, network: { type: 'string' },
-    rest: { type: 'string', default: '0' }, passes: { type: 'string', default: '2' },
+    rest: { type: 'string', default: '0' }, passes: { type: 'string', default: '2' }, at: { type: 'string', default: '0' },
   },
 });
 const pages = positionals.map((arg) => {
-  const [, kind, url] = arg.match(/^(story|still)=(https:\/\/.+)$/) || [];
-  if (!kind) throw new Error(`Expected story=https://... or still=https://..., not ${arg}`);
+  const [, kind, url] = arg.match(/^(story|still|look)=(https:\/\/.+)$/) || [];
+  if (!kind) throw new Error(`Expected story=, still= or look= and an https:// address, not ${arg}`);
   return { kind, url };
 });
 const say = (s) => {
@@ -43,6 +45,16 @@ if (!values.check) await withPhone({ ...phone, network: values.network }, 'speed
   for (const { kind, url } of pages) {
     say(`### ${url}\n`);
     try {
+      if (kind === 'look') {
+        for (const [i, { at, png, state }] of (await lookAt(session, url, values.at.split(',').map(Number))).entries()) {
+          fs.mkdirSync('tests/phone/results', { recursive: true });
+          fs.writeFileSync(`tests/phone/results/${i + 1}-at-${at}.png`, png);
+          say(`- ${i + 1}, ${Math.round(at * 100)} % down: ${state}`);
+          // For whoever can read the log but not fetch the artifact.
+          console.log(`  small: data:image/png;base64,${thumb(png, 195).toString('base64')}`);
+        }
+        continue;
+      }
       const { passes, changes, lost, open } = kind === 'still' ? await measureStill(session, url)
         : await measureStory(session, url, { rest: +values.rest, passes: +values.passes });
       say(table(['Pass', 'Part of page', 'pictures/s', 'fps', 'worst ms', 'script ms', 'canvas', 'download done'],

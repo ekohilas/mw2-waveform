@@ -49,6 +49,8 @@ Full history, one row per scored commit: `SCORES.md`.
   (`*.mkv`, `*.wav`, `ref/` are gitignored). The only exceptions are
   the two trimmed clips in `reference/`, which hold just the frames being
   re-created: one silent, one with the matching stretch of audio.
+  The silent one is also on the site: `web/original.mp4` links to it, and the
+  story page shows it in a window next to the re-creation.
 - The fitted traces in `out/traces/` (vector strands, haze grids, per-frame
   look) are committed and may be distributed, e.g. shipped to a browser
   player. They are regenerated from a local copy of the source by
