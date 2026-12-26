@@ -14,10 +14,12 @@
 //   compose  crop, E_c = sum_k A_kc n_k (K_k + soft_k + wide) + haze (y axis), tonemap
 // The soft and line passes only draw the tiles that strands can reach
 // (tiles.js); everything else stays at the cleared zero.
+// prepare() runs everything up to soft and present() the rest, so that a page can
+// spread one picture over two screen updates. render() does both.
 // Layer 2 is one blur for all k: soft_sigma[1] is much wider than the sigma_k
 // that follow it, so their average width stands in for them.
 
-import { TAIL_EPS, gaussTaps, kernelTaps, tapRadius, goodSize } from './kernels.js';
+import { TAIL_EPS, kernelTaps, wrapTaps, tapRadius, goodSize } from './kernels.js';
 import { buildSegments, TEX_W, IDX_STEP } from './strands.js';
 import { layerTiles, dilate, tileRects } from './tiles.js';
 
@@ -234,17 +236,25 @@ void main() {
   o = vec4(floor(v + 0.5) / 255.0, 1.0);
 }`;
 
-function compile(gl, vs, fs) {
+/** Start building a program, which the browser can do in the background. */
+function startProgram(gl, vs, fs) {
   const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+  const shaders = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => {
     const s = gl.createShader(type);
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
     gl.attachShader(p, s);
-  }
+    return s;
+  });
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return { p, shaders };
+}
+
+/** Wait for a program to be built, and look up its uniforms. */
+function finishProgram(gl, { p, shaders }) {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    throw new Error([...shaders.map((s) => gl.getShaderInfoLog(s)), gl.getProgramInfoLog(p)].filter(Boolean).join('\n'));
+  }
   const u = {};
   const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < n; i++) {
@@ -258,7 +268,7 @@ export class TraceRenderer {
   constructor(canvas) {
     const gl = canvas.getContext('webgl2', {
       antialias: false, alpha: false, depth: false, stencil: false,
-      preserveDrawingBuffer: true, premultipliedAlpha: false,
+      premultipliedAlpha: false,
     });
     if (!gl) throw new Error('WebGL2 not available');
     if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('EXT_color_buffer_float not available');
@@ -268,11 +278,12 @@ export class TraceRenderer {
     this.gpuMs = null;
     this.gl = gl;
     this.canvas = canvas;
-    this.progSplat = compile(gl, VS_SPLAT, FS_SPLAT);
+    [this.progSplat, this.progDown, this.progHaze, ...this.progCompose] = [
+      [VS_SPLAT, FS_SPLAT], [VS_RECT, FS_DOWN], [VS_QUAD, FS_HAZE],
+      [VS_RECT, composeShader(false)], [VS_RECT, composeShader(true)],
+    ].map(([vs, fs]) => startProgram(gl, vs, fs)).map((started) => finishProgram(gl, started));
     this.blurProgs = new Map();
-    this.progDown = compile(gl, VS_RECT, FS_DOWN);
-    this.progHaze = compile(gl, VS_QUAD, FS_HAZE);
-    this.progCompose = [false, true].map((lit) => compile(gl, VS_RECT, composeShader(lit)));
+    this.blursStarted = new Map();               // see warmUp()
     this.emptyVao = gl.createVertexArray();
     this.rectVao = gl.createVertexArray();
     this.rectBuf = gl.createBuffer();
@@ -336,10 +347,12 @@ export class TraceRenderer {
    * Allocate buffers for render scale s (1, 2, 4 = 960x540, 1080p, 4K). With a
    * width (trace px), only that much of the middle of the picture is drawn, and
    * the canvas is that much narrower. Strands past its padding are ignored.
+   * The canvas keeps its size and picture until the next present().
    */
   setScale(s, width = TW) {
     if (this.s === s && this.width === width && this.targets) return;
     this._free();
+    this.prepared = null;
     const gl = this.gl;
     this.s = s;
     this.width = width;
@@ -348,8 +361,6 @@ export class TraceRenderer {
     this.pad = Math.ceil(3.2 * 7.6 * s);
     this.Wp = goodSize(this.W + 2 * this.pad);
     this.Hp = goodSize(this.H + 2 * this.pad);
-    this.canvas.width = this.W;
-    this.canvas.height = this.H;
     const splatFmt = this.fullFloat && this.floatBlend ? gl.RGBA32F : gl.RGBA16F;
     this.tile = TILE * s;
     this.cols = Math.ceil(this.Wp / this.tile);
@@ -375,16 +386,34 @@ export class TraceRenderer {
       (this.targets[key] = this._target(Math.ceil(this.Wp / d), Math.ceil(this.Hp / d), fmt));
   }
 
+  /**
+   * Start building the blurs that the fitted looks can need at any size, so that
+   * playback doesn't stop for them at the first change of size.
+   */
+  warmUp() {
+    for (const swz of ['r', 'rr', 'gg', 'rg']) {
+      const key = `${swz}|none`;
+      if (!this.blurProgs.has(key)) this.blursStarted.set(key, startProgram(this.gl, VS_RECT, blurShader(swz, 'none')));
+    }
+  }
+
+  _blurProg(swz, edge) {
+    const key = `${swz}|${edge}`;
+    let prog = this.blurProgs.get(key);
+    if (!prog) {
+      prog = finishProgram(this.gl, this.blursStarted.get(key) || startProgram(this.gl, VS_RECT, blurShader(swz, edge)));
+      this.blurProgs.set(key, prog);
+    }
+    return prog;
+  }
+
   /** Blur src into dst along dir; taps = up to 3 kernels (r, g, b). */
   _blur(src, dst, dir, taps, swz, rects, d = 1, wrap = false, add = false) {
     const gl = this.gl;
     const R = Math.max(...taps.map((t) => t.length)) - 1;
     // the padding is wide enough for the kernels in use; the clamp is a fallback
     const edge = wrap ? 'wrap' : (R + 2) * d <= this.pad ? 'none' : 'clamp';
-    const key = `${swz}|${edge}`;
-    let prog = this.blurProgs.get(key);
-    if (!prog) { prog = compile(gl, VS_RECT, blurShader(swz, edge)); this.blurProgs.set(key, prog); }
-    const { p, u } = prog;
+    const { p, u } = this._blurProg(swz, edge);
     gl.useProgram(p);
     if (R >= MAX_TAPS) throw new Error(`kernel radius ${R} > ${MAX_TAPS - 1}`);
     this.tapData.fill(0);
@@ -436,6 +465,20 @@ export class TraceRenderer {
   /** Render one decoded content frame to the canvas. */
   render(fr) {
     const gl = this.gl;
+    let query = null;
+    if (this.timer) {
+      this._pollTimer();
+      if (this.queries.length < 4) { query = gl.createQuery(); gl.beginQuery(this.timer.TIME_ELAPSED_EXT, query); }
+    }
+    this.prepare(fr);
+    this.present();
+    if (query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.queries.push(query); }
+    return this.stats;
+  }
+
+  /** The first half of render(): all that doesn't touch the canvas yet. */
+  prepare(fr) {
+    const gl = this.gl;
     const s = this.s;
     const look = fr.look;
     const T = this.targets;
@@ -477,7 +520,7 @@ export class TraceRenderer {
     while (D < MAX_BIN * s && S1 / (D * 2) >= this.softMin) D *= 2;
     const low = this._low('wide', D, gl.R32F), lowT = this._low('wideT', D, gl.R32F);
     const SL = binned(S1, D);
-    const wideH = [gaussTaps(SL, low.w, tapRadius(SL))], wideV = [gaussTaps(SL, low.h, tapRadius(SL))];
+    const wideH = [wrapTaps(SL, low.w)], wideV = [wrapTaps(SL, low.h)];
     const ofsY = (s - 1) / 2 + this.pad, ofsX = ofsY - this.x0;
     // tiles each pass has to draw
     const tl = this.tile, nc = this.cols, nr = this.rows;
@@ -508,11 +551,6 @@ export class TraceRenderer {
     let tp = performance.now();
     const mark = (k) => { if (prof) { this.finish(); const t = performance.now(); prof[k] = t - tp; tp = t; } };
     mark('upload');
-    let query = null;
-    if (this.timer) {
-      this._pollTimer();
-      if (this.queries.length < 4) { query = gl.createQuery(); gl.beginQuery(this.timer.TIME_ELAPSED_EXT, query); }
-    }
     // ---- splat
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.splat.fb);
     gl.viewport(0, 0, this.Wp, this.Hp);
@@ -565,6 +603,20 @@ export class TraceRenderer {
       this._blur(tmp, soft, [0, 1], softTaps, each, rects(softV, softView));
     }
     mark('soft');
+    const t3 = performance.now();
+    this.prepared = { fr, count, comp, D, D1, low, soft, tmp, softV, glowV, lineTaps, lineH, lineV, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 };
+    gl.flush();                                  // start now, not when present() adds to it
+  }
+
+  /** The second half of render(): put the prepared picture on the canvas. */
+  present() {
+    const gl = this.gl, T = this.targets, s = this.s, nc = this.cols, nr = this.rows, tl = this.tile;
+    const { fr, count, comp, D, D1, low, soft, tmp, softV, glowV, lineTaps, lineH, lineV, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 } = this.prepared;
+    const look = fr.look, t4 = performance.now();
+    this.prepared = null;                        // its buffers are used up below
+    // Resizing clears the canvas, so it waits until there is a picture to put there.
+    if (this.canvas.width !== this.W) this.canvas.width = this.W;
+    if (this.canvas.height !== this.H) this.canvas.height = this.H;
     // ---- layer 0: sharp strands; K reuses SPLAT, which is done with
     this._blur(T.splat, tmp, [1, 0], lineTaps, one('r'), rects(lineH, view(0, radius(lineTaps))));
     this._blur(tmp, T.splat, [0, 1], lineTaps, each, rects(lineV, view(0, 0)));
@@ -589,7 +641,7 @@ export class TraceRenderer {
       Ms[c] += look.A[k][c] * n[k];
     }
     // tiles that neither strand blur reaches skip those two layers
-    if (glow) for (let i = 0; i < softV.length; i++) softV[i] |= glowV[i];
+    if (glowV) for (let i = 0; i < softV.length; i++) softV[i] |= glowV[i];
     const lit = dilate(softV, nc, nr, Math.ceil(2 * edge / tl), Math.ceil(2 * edge / tl));
     for (let i = 0; i < lit.length; i++) lit[i] |= lineV[i];
     for (const isLit of [0, 1]) {
@@ -618,10 +670,8 @@ export class TraceRenderer {
       gl.uniform2f(u.uOut, this.W, this.H);
       this._drawRects(u, { fb: null, w: this.W, h: this.H }, r, 1, !isLit);
     }
-    if (query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.queries.push(query); }
     mark('compose');
-    const t3 = performance.now();
-    this.stats = { samples: count, cpuSample: t1 - t0, cpuTaps: t2 - t1, gpuSubmit: t3 - t2, gpuMs: this.gpuMs, D, D1, prof };
+    this.stats = { samples: count, cpuSample: t1 - t0, cpuTaps: t2 - t1, gpuSubmit: t3 - t2 + performance.now() - t4, gpuMs: this.gpuMs, D, D1, prof };
     return this.stats;
   }
 

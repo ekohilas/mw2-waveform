@@ -11,12 +11,12 @@ level when it reads the lossless pack.
 ```
 python3 -m http.server 8000                   # from the repo root
 # open http://localhost:8000/web/webgl2/
-python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (21 MB, numpy only)
-python3 tools/web/pack_traces.py --float32    # optional lossless pack -> web/data/traces_f32.bin (37 MB)
+python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (7 MB, numpy only)
+python3 tools/web/pack_traces.py --float32    # optional pack of every vertex, no rounding -> web/data/traces_f32.bin (37 MB)
 ```
 
 `web/data/traces.bin` is committed, so there is no build step. Re-pack and
-commit it only when `out/traces/` changes: each version adds about 13 MB to
+commit it only when `out/traces/` changes: each version adds about 3 MB to
 the history. The rest of `web/data/` is gitignored.
 
 On a push to `main`, `.github/workflows/deploy.yaml` publishes the story page
@@ -34,7 +34,7 @@ the `data-` attributes on the page's sections say which stage each one shows. It
 also drops the strand parts that are off screen or black: a phone held upright
 shows about a quarter of the picture's width. The workflows come
 from `static-website-template`; only `.github/actions/build` is specific to
-this repo. It runs `tools/web/compact_pack.mjs` on the pack (see below). PR previews on surge.sh run only if a `SURGE_TOKEN` secret is set.
+this repo. PR previews on surge.sh run only if a `SURGE_TOKEN` secret is set.
 
 Controls: play/pause (or Space), the scrub bar, the ← → keys to step one
 frame, a loop checkbox, and a resolution selector (960×540, 1920×1080,
@@ -61,24 +61,31 @@ canvas take up to about 12 MB at 960×540, 47 MB at 1080p and 185 MB at 4K
 
 ## Pack format (`tools/web/pack_traces.py`)
 
-The file is a header, a JSON index, then one blob per content frame:
-- **lens:** u32 strand lengths.
-- **x, y:** u16 of `(v + 48) · 64`, so 1/64 trace px. The largest error over
-  the clip is 0.0078 px.
-- **b:** u16 of `b / 3`.
-- **u:** u8 of `u / 2`.
-- **haze:** a 68×120 f16 grid.
+`tools/trace/smooth.py` fits each strand as a cubic B-spline with a control
+point every ~6 px, and the haze as a 23×40 grid. It then saves a vertex every
+~2 px and the grid enlarged to 68×120, which is over three times as many numbers.
+`tools/web/curves.py` finds the fitted numbers again, the pack holds those, and
+`decodeFrame()` in `web/webgl2/pack.js` works out the vertices. The recovery is
+exact: only the right number of control points hits all vertices. What isn't such
+a spline is stored point by point.
 
-The index holds each frame's look (`sigma`, `A`, `soft_sigma`, `offset`,
-`contrast`, `haze_rgb`). The pack is 20.6 MB, or 16.5 MB gzipped; the f32 pack is
-about twice as large. `python -m http.server` sends neither compressed, so a real host
-should serve them with gzip or Brotli.
+| | file | sent with gzip |
+|---|---|---|
+| every vertex, rounded, as differences (before) | 20.6 MB | 12.5 MB |
+| **control points** | **6.9 MB** | **4.3 MB** |
 
-The deployed pack is a lossless rewrite by `tools/web/compact_pack.mjs`, made
-to gzip better: x and y hold differences between vertices, and x, y and haze
-are split into low and high bytes. GitHub Pages' gzip then sends about 12.5 MB
-instead of 16.5 MB (measured with zlib level 6). `"delta": true` in the index
-marks it, and the player reads both forms. The committed pack is the plain one.
+- **Precision:** x and y are rounded to 1/64 px as before, so no vertex is off by
+  more than 1/128 px. The largest errors in b, u and haze are 0.00012, 0.0039
+  and 0.0002. Compared with drawings from the unrounded traces, the old and the new
+  pack are equally close: 0.05 to 0.08 of 255 levels on average.
+- **Decoding** takes no longer than before (0.4 to 0.5 ms a drawing in Chromium).
+- **Hosts must send it with gzip,** as GitHub Pages does. `python -m http.server`
+  doesn't.
+- **Not done:** an entropy coder made for this data would save roughly another
+  0.5 MB, at the cost of a slower and more complex reader.
+
+The layout is described at the top of `pack_traces.py`. `--float32` writes a pack
+of every vertex to compare with.
 
 ## Rendering (`web/webgl2/renderer.js`)
 
@@ -98,28 +105,28 @@ geometry and the FFT's wrap-around periods are the same as in Python.
    The fragment weight is `(1 − |dx|)(1 − |dy|)`, which is exactly the
    bilinear splat, accumulated with additive float blending. The splat
    buffer's r, g and b channels hold width layers 0, 1 and 2.
-3. **Wide strokes (layer 2, `soft_sigma[1]`, 4.2 trace px).** The layer is
-   box-binned by D, a power of 2 with `S / D ≥ 2`. It is blurred on the
+3. **Wide strokes (layer 2, `soft_sigma[1]`, 7 trace px).** The layer is
+   box-binned by D, a power of 2 with `S / D ≥ 3`. It is blurred on the
    binned grid with a periodic kernel, then bilinearly upsampled. The bin and
    upsample variances (D²/12 + D²/6) are subtracted from the kernel. Python
    also applies the line kernels `σ_k` after this blur. Here their average
    variance, weighted by light, is added to this one, and the colour is a gain,
    `Σ_k A_kc n_k`. Only tiles that the blur can reach are drawn.
-4. **Soft strands (layer 1, `soft_sigma[0]`, 1.3 trace px).** Python
+4. **Soft strands (layer 1, `soft_sigma[0]`, 2.1 trace px).** Python
    blurs this layer by `soft_sigma[0]`, then by each line kernel σ_k. Two
    Gaussians in a row are one Gaussian, so a single pass per axis blurs it by
    `hypot(soft_sigma[0], σ_k)`, one channel per k. While the blur stays at
-   least 2 bins wide, the layer is binned like the wide glow (mostly 2×2 at
+   least 3 bins wide, the layer is binned like the wide glow (mostly 2×2 at
    4K, never at 960×540).
 5. **Sharp strands (layer 0).** Blurred by the three σ_k at full resolution,
-   except at 4K: there the wide one (1.3 trace px) is blurred in layer 1's 2×2
+   except at 4K: there the wide one (2.2 trace px) is blurred in layer 1's 2×2
    bins and added to that layer, which saves almost half of all blur reads.
    Equal σ_k, true for every fitted look (`σ[1] = σ[2]`), share one kernel.
 6. **Compose.** Crop the pad. Then `E = Σ_k A_kc n_k (sharp_k + soft_k +
    wide) + haze_rgb · haze`, with `n_k = √(2π) s · σ_k s`, the peak
    normalisation. The haze is upsampled with PyTorch's bicubic (A = −0.75,
    `align_corners` false, clamped edges, then clamped ≥ 0), x axis in its own
-   small pass and y axis here. Then `255 · (1 − exp(−E^contrast) − offset)`, rounded as
+   small pass and y axis here. Then `255 · (1 − e^−E − offset)`, rounded as
    Python rounds.
 
 **Only lit tiles are drawn (`tiles.js`).** Most of the frame is black. The CPU
@@ -140,9 +147,9 @@ inverse DFT of that spectrum (`kernels.js`), not a sampled Gaussian. Below
 about 1.5 px the spectrum is not band-limited, and the kernel rings with a
 `(−1)ⁿ/n²` tail. A tail cut at 4.5σ loses about 0.3 % of the mass per axis.
 The first version made lines about 0.6 % darker this way, which cost about
-0.005 of colour and energy against Python. The tail is now cut below 1e-3 and
+0.005 of colour and energy against Python. The tail is now cut below 3e-4 and
 the rest rescaled to unit sum, which keeps the brightness with about a third
-of the taps or fewer.
+of the taps (radius 14 instead of 44 for σ = 0.6 px).
 
 ## Fidelity vs `src/traces.py`
 
@@ -161,7 +168,7 @@ Lossless pack (`traces_f32.bin`), frames 21, 101, 251, 345 and 421:
 | 1080p | 1 | ≤ 0.002 | 75–77 dB | 0.9999–1.0000 | 1.0000 | 0.9997–0.9999 | 0.9997–0.9999 |
 | 4K | 2 | ≤ 0.015 | 66–83 dB | 0.9997–1.0000 | 0.9999–1.0000 | 0.9995–0.9999 | 0.9998–0.9999 |
 
-Default quantised pack (`traces.bin`), same frames:
+The quantised pack of that time, same frames:
 
 | scale | max abs diff | mean abs diff | PSNR | fine SSIM | ssim_blur | color | energy |
 |---|---|---|---|---|---|---|---|
@@ -171,9 +178,7 @@ Default quantised pack (`traces.bin`), same frames:
 
 These two tables are for the traces before `docs/smooth-lines.md`. With the smooth
 lines and `traces.bin`, the same five frames differ by at most 3, 3 and 5 levels at
-960×540, 1080p and 4K (mean ≤ 0.022), with fine SSIM ≥ 0.9996. With the sharper lines the
-player bins its wide blurs more coarsely, to stay fast: at most 9, 11 and 11 levels, on single
-pixels, and 0.2, 0.3 and 0.5 levels on average over the lit pixels.
+960×540, 1080p and 4K (mean ≤ 0.022), with fine SSIM ≥ 0.9996.
 
 Every 12th output frame (45 in all) was also compared at 960×540 with the
 player before it was optimised: at most 1 level apart.
@@ -220,8 +225,8 @@ wide glow 7 / 19.
 
 Switching to the smooth lines (`docs/smooth-lines.md`) cut the points by 90 %. Timed
 against the version before, median of `tests/speed/compare.mjs`: 960×540 141 →
-61 ms, 1080p 367 → 238 ms, 4K 872 → 581 ms, JavaScript 3.8 → 2.5 ms. The sharper lines
-then went from 59 → 54 ms, 231 → 186 ms, 563 → 494 ms, and JavaScript 2.3 → 2.4 ms.
+61 ms, 1080p 367 → 238 ms, 4K 872 → 581 ms, JavaScript 3.8 → 2.5 ms. Not measured
+on a real GPU.
 
 **On a real GPU** (Apple M5, macOS 27.3, Chrome 159), GPU time per content frame
 during playback, five readings each: median 13.2 ms at 1080p (highest 16.1)
@@ -230,10 +235,40 @@ is 33 ms per content frame (29.97 fps). That was before the second round, which
 has not been measured on a real GPU. The version before the first round was not
 measured there either.
 
+**On an iPhone 12** (iOS 17, Safari), a picture takes 16–22 ms at 1600×2160 (the
+close-up on the story page) and 15–18 ms at 1080p, drawn back to back. A screen
+update lasts 17 ms, so a picture drawn in one go made that update late. No single
+pass stands out: leaving any one of them out saved at most 4 ms.
+
+So the story page draws each picture over two updates. A picture stays on screen
+for two anyway: in the second, `prepare()` does the first half of the next one
+(tables, splat, wide glow, soft strands), and when that one is due `present()` does
+the rest (sharp strands, haze, compose). `render()` does both at once, and the player
+page still uses it. Four rules keep this smooth:
+
+- `prepare()` never touches the canvas. A new size takes effect in `present()`,
+  because resizing a canvas clears it.
+- While playing, scrolling doesn't draw a picture again, unless the view has become
+  wider than the part drawn.
+- After the first picture, `warmUp()` has the browser build the blur shaders in
+  the background, before the first change of size needs them.
+- `preserveDrawingBuffer` is off, so that the browser needn't keep a copy. Read
+  the canvas in the same task that drew it.
+
+Scrolling through the page on fast internet (`docs/phone-tests.md`), the live site
+once and this version three times, over two sessions:
+
+| | before | after |
+|---|---|---|
+| opening at 1080p, at rest | 56–59 fps | 60 fps |
+| close-up at 1600×2160 | 41–59 fps | 58–60 fps |
+| longest gap at the first zoom | 79 ms | 21–32 ms |
+| longest gap in the rest of the scroll | 45 ms | 34 ms |
+
 ## Known gaps
 
 - **The pictures above are compared with the Python renderer, not the
-  trailer.** Against the trailer the player scores 0.9657 at 960×540 (see
+  trailer.** Against the trailer the player scores 0.9624 at 960×540 (see
   `docs/look-tests.md`), the same as the uncompressed Python render. It scored
   0.9825 with the older, overfit traces (`docs/smooth-lines.md`).
 - **Colour management.** The browser shows the canvas as sRGB. The Python
@@ -241,7 +276,7 @@ measured there either.
   checked on a colour-managed display.
 - **Binned blurs.** Binning plus bilinear upsampling (wide glow, and soft
   strands at 1080p and 4K), and one average `σ_k` for the wide strokes, are
-  approximations. They cause the differences above.
+  approximations. They cause the 2-level differences at 4K.
 - **Frame rate.** There is no frame interpolation: content steps at
   29.97 fps.
 - **Headless crash.** One headless SwiftShader run of the multi-frame check

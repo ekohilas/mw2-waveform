@@ -27,6 +27,7 @@ npm run test:look                   # about 2 minutes
 | the story page's loading still against the first frame | a still left behind by new traces: run `npm run still` |
 | the story page at phone size | an opening picture that doesn't fit the width, or a close-up that doesn't cover the screen |
 | playback on a fake clock | wrong speed, skipped drawings, a broken loop |
+| story page playback on a fake clock | a picture drawn in one screen update instead of over two, or drawn again for every scroll step |
 
 A picture passes if the lit part differs by at most 0.1 of 255 levels on
 average and no pixel differs by more than 3 levels. That leaves room for
