@@ -53,8 +53,8 @@ const server = http.createServer((req, res) => {
   console.log(`pack ${data} (${dtype}), scale ${scale}, GL: ${info.renderer}, float blend: ${info.floatBlend}`);
   fs.mkdirSync(outDir, { recursive: true });
   for (const i of frames) {
-    const st = await page.evaluate((i) => window.player.renderOutputFrame(i), i);
-    const b64 = await page.evaluate(() => window.player.pixelsBase64());
+    // Read the pixels in the same task: the canvas is cleared once it has been shown.
+    const [st, b64] = await page.evaluate(async (i) => [await window.player.renderOutputFrame(i), window.player.pixelsBase64()], i);
     const tag = path.basename(data, '.bin') + (soft ? `_soft${soft}` : '') + (eps ? `_eps${eps}` : '') + (fp32 ? '_fp32' : '');
     const f = path.join(outDir, `web_${tag}_s${scale}_${String(i).padStart(4, '0')}.rgba`);
     fs.writeFileSync(f, Buffer.from(b64, 'base64'));
