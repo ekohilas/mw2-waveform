@@ -137,7 +137,8 @@ kernel radius, and the soft and sharp passes draw just those, cut to the part
 of the padded canvas that reaches the picture. Skipped tiles stay at the
 cleared zero, which is what the blur would have produced. The wide glow's x
 pass skips rows without strands, and compose uses a shorter shader, without
-layers 0 and 1, where neither can reach.
+layers 0 and 1, where neither can reach, and skips what the haze and the
+wide glow don't reach either.
 
 **Two channels.** The fitted looks tie `σ[1] = σ[2]`, so the soft and sharp
 blurs run two kernels and use RG16F buffers. A look with three different σ_k
