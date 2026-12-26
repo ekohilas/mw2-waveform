@@ -34,19 +34,18 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   main { position: relative; }
   /* A window onto the original clip. It scrolls with the page, but the clip in it
      stays put, exactly over the waveform: clip-path also clips fixed children. */
-  .compare { position: relative; padding: 45vh 0; }
-  .pane { position: relative; height: 70vh; clip-path: inset(0); visibility: hidden; }
+  .compare { display: grid; grid-template-columns: 1fr clamp(180px, 40vw, 720px) 1fr; padding: 45vh 0; }
+  .pane { position: relative; grid-column: 2; height: 170vh; clip-path: inset(0); }
   .pane .screen { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; overflow: hidden; background: #000; }
   .pane video { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .pane::after { content: ""; position: absolute; inset: 0; border: solid var(--lit); border-width: 2px 0; }
-  .tag { position: absolute; z-index: 1; left: var(--gutter); margin: 0; padding: 4px 10px; font-size: 16px; background: #0b120a; border-radius: 4px; }
-  .pane .tag { top: 14px; }
-  .pane .tag.low { top: auto; bottom: 14px; }
-  @media (max-width: 600px) { .tag { font-size: 14px; } }
+  .pane::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--lit); }
+  .compare > * { visibility: hidden; }
+  .compare.ready > * { visibility: visible; }
+  /* The labels stay in view while the window passes. */
+  .tag { position: sticky; z-index: 1; top: 14vh; width: fit-content; height: fit-content; margin: 14px 12px; padding: 4px 10px; font-size: 16px; line-height: 1.4; background: #0b120a; border-radius: 4px; }
+  .compare > .tag { grid-column: 1; grid-row: 1; justify-self: end; }
   .pane .tag { color: #0b120a; background: var(--lit); font-weight: 500; }
-  .compare > .tag { visibility: hidden; bottom: calc(100% - 45vh + 12px); }
-  .compare > .tag.below { bottom: auto; top: calc(100% - 45vh + 12px); }
-  .compare.ready .pane, .compare.ready > .tag { visibility: visible; }
+  @media (max-width: 600px) { .tag { margin-inline: 8px; padding-inline: 8px; font-size: 14px; } .tag span { display: none; } }
   h1, h2, .figure { font-family: "Saira Condensed", Saira, sans-serif; font-weight: 600; line-height: 1.05; margin: 0; text-wrap: balance; }
   h1 { font-size: clamp(38px, 5.4vw, 64px); }
   h2 { font-size: clamp(32px, 3.8vw, 46px); }
@@ -115,18 +114,16 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   </section>
   <section data-zoom="2.2">
     <h2>Check it against the original</h2>
-    <p>Keep scrolling, and a window opens onto the teaser's own footage. It plays in step with the drawing around it, so you can follow each line across the edge.</p>
+    <p>Keep scrolling, and a tall window opens onto the teaser's own footage. It plays in step with the drawing on both sides, so you can follow each line across the edges.</p>
   </section>
   <div class="compare" data-zoom="2.2" data-dim="1">
-    <p class="tag">Redrawn by your browser</p>
+    <p class="tag">Redrawn<span> by your browser</span></p>
     <div class="pane">
       <div class="screen"><div class="picture">
         <video src="original.mp4" muted loop playsinline disablepictureinpicture preload="none" aria-label="The original teaser footage"></video>
       </div></div>
-      <p class="tag">Original footage, 720p</p>
-      <p class="tag low" aria-hidden="true">Original footage, 720p</p>
+      <p class="tag">Original<span> footage</span>, 720p</p>
     </div>
-    <p class="tag below" aria-hidden="true">Redrawn by your browser</p>
   </div>
   <section>
     <h2>It copies the look, not the recipe</h2>

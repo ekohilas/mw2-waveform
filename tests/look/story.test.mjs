@@ -72,7 +72,7 @@ const pairsPlaying = (page) => page.evaluate(async () => {
 // While paused: the middle of the screen, with the window open or taken away.
 const photo = async (page, open) => {
   await page.evaluate((open) => { document.querySelector('.compare').style.opacity = +open; }, open);
-  return PNG.sync.read(await page.screenshot({ clip: { x: 340, y: 180, width: 600, height: 360 } })).data.filter((_, i) => i % 4 === 1);
+  return PNG.sync.read(await page.screenshot({ clip: { x: 400, y: 180, width: 480, height: 360 } })).data.filter((_, i) => i % 4 === 1);
 };
 const openWindow = async (page) => {
   await page.goto(`${site.url}/web/index.html`);
