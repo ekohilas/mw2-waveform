@@ -210,12 +210,12 @@ function decodeCurves({ meta, buf }, fr) {
     for (let i = 0, j = k * gh * gw; i < gh * gw; i++, j++) grid[i] = (h0[j] | h1[j] << 8) * dark;
     return enlargeHaze(grid, gh, gw, h, w, fr.haze_rows);
   });
-  return { c: fr.c, lens, x, y, b, u, haze: colourHaze(planes, look.haze_rgb), hazeW: w, hazeH: h,
+  return { c: fr.c, lens, x, y, b, u, haze: colourHaze(planes, look.haze_rgb), hazeW: w, hazeH: h, hazeRows: fr.haze_rows,
     tint, tintW: tw, tintH: th, tintSteps: meta.tint_steps, look };
 }
 
 /** Decoded strand arrays (Float32Array x, y, b, u; Uint32Array lens), haze (RGBA light
- *  per cell) and tint (log2 of the red and blue gain of the strands' light, * tintSteps). */
+ *  per cell, all 0 outside rows hazeRows) and tint (log2 of the red and blue gain of the strands' light, * tintSteps). */
 export function decodeFrame(pack, c) {
   const { meta, buf, base } = pack;
   const fr = pack.byC.get(c);

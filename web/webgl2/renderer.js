@@ -13,7 +13,7 @@
 //   haze     bicubic upsample, x axis only
 //   compose  crop, E_c = tint_c sum_k A_kc n_k (K_k + soft_k + wide) + haze_c (y axis), tonemap
 // The soft and line passes only draw the tiles that strands can reach
-// (tiles.js); everything else stays at the cleared zero.
+// (tiles.js); everything else stays at the cleared zero. Compose leaves out what no light reaches.
 // prepare() runs everything up to soft and present() the rest, so that a page can
 // spread one picture over two screen updates. render() does both.
 // Layer 2 is one blur for all k: soft_sigma[1] is much wider than the sigma_k
@@ -617,14 +617,14 @@ export class TraceRenderer {
     }
     mark('soft');
     const t3 = performance.now();
-    this.prepared = { fr, count, comp, D, D1, low, soft, tmp, softV, glowV, lineTaps, lineH, lineV, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 };
+    this.prepared = { fr, count, comp, D, D1, low, soft, tmp, wideAll, softV, glowV, lineTaps, lineH, lineV, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 };
     gl.flush();                                  // start now, not when present() adds to it
   }
 
   /** The second half of render(): put the prepared picture on the canvas. */
   present() {
     const gl = this.gl, T = this.targets, s = this.s, nc = this.cols, nr = this.rows, tl = this.tile;
-    const { fr, count, comp, D, D1, low, soft, tmp, softV, glowV, lineTaps, lineH, lineV, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 } = this.prepared;
+    const { fr, count, comp, D, D1, low, soft, tmp, wideAll, softV, glowV, lineTaps, lineH, lineV, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 } = this.prepared;
     const look = fr.look, t4 = performance.now();
     this.prepared = null;                        // its buffers are used up below
     // Resizing clears the canvas, so it waits until there is a picture to put there.
@@ -657,9 +657,17 @@ export class TraceRenderer {
     if (glowV) for (let i = 0; i < softV.length; i++) softV[i] |= glowV[i];
     const lit = dilate(softV, nc, nr, Math.ceil(2 * edge / tl), Math.ceil(2 * edge / tl));
     for (let i = 0; i < lit.length; i++) lit[i] |= lineV[i];
+    // the other tiles need drawing where the wide glow or the haze reaches; the rest is black
+    const dim = dilate(wideAll, nc, nr, Math.ceil(D / tl), Math.ceil(D / tl));
+    const [h0, h1] = look.offset >= 0 && fr.hazeRows || [0, fr.hazeH], cell = this.H / fr.hazeH;
+    if (h1 > h0) {                               // bicubic: 2 more rows on each side, and one of slack
+      const top = Math.floor((this.pad + (h0 - 3) * cell) / tl), end = Math.ceil((this.pad + (h1 + 3) * cell) / tl);
+      dim.fill(1, Math.max(0, top) * nc, Math.min(nr, end) * nc);
+    }
+    for (let i = 0; i < lit.length; i++) dim[i] &= 1 - lit[i];
     for (const isLit of [0, 1]) {
       const { p, u } = this.progCompose[isLit];
-      const r = rects(isLit ? lit : lit.map((v) => 1 - v), view(0, 0));
+      const r = rects(isLit ? lit : dim, view(0, 0));
       for (let i = 0; i < r.length; i += 4) {      // padded canvas, top-down -> window
         const y0 = r[i + 1] - this.pad, y1 = r[i + 3] - this.pad;
         r[i] -= this.pad; r[i + 2] -= this.pad;
