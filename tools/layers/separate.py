@@ -4,9 +4,9 @@
     python -m tools.layers.separate --video out/layers.mp4
 
 Works on the 270 drawings at 1280x720. Light adds up in exposure,
-E = -ln(1 - I), so every layer gets a share of each pixel's exposure and the
-shares sum to one: adding the layers gives the clip back. Where lines cross or
-the middle saturates, the split is a judgement, not a measurement.
+E = -ln(1 - I). The layers overlap: each carries on behind the others, and their
+exposures sum to the clip's. What is hidden is estimated from the light beside it;
+stats.json has how much of each layer that is.
 """
 from __future__ import annotations
 
@@ -27,7 +27,10 @@ OUT = os.path.join(ROOT, "out", "layers")
 LAYERS = ["line", "glow", "sheets", "sound", "ring", "figure"]
 TITLES = {"line": "Travelling line", "glow": "Centre glow", "sheets": "Hatched sheets",
           "sound": "Sound lines", "ring": "Ring from the ding", "figure": "Walking figure and its wake"}
+ESTIMATED = {"line": 0, "glow": 12, "sheets": 12, "sound": 10, "ring": 12, "figure": 20}      # px either side of the middle
 TOP, BOTTOM = 210, 510            # rows that can hold sheets
+GLOW_REACH = 12                   # px from the middle: in here the sheets behind the glow are filled in
+LINE_ROWS = 9                     # px: anything narrower than this from top to bottom can be the line
 HALF_WINDOW = 6                   # drawings either side, for telling slow light from fast
 
 
@@ -98,58 +101,105 @@ def long_strokes(mask, least=90):
     return keep[ids].astype(np.uint8)
 
 
-def shares(luma, t, rms):
-    """{layer: share of each pixel's exposure}, summing to 1."""
+def across(light, reach):
+    """`light` [H, W], with the rows within `reach` px of the middle filled in from the light just above and below."""
+    top, bottom = int(R.MID_Y) - reach, int(R.MID_Y) + reach
+    w = np.linspace(0, 1, bottom - top + 1, dtype=np.float32)[:, None]
+    fills = []
+    for sigma in (1.5, 8):                              # softer further in: the detail there isn't known
+        above, below = (cv2.GaussianBlur(light[a:a + 3].mean(0, keepdims=True), (0, 0), sigma) for a in (top - 2, bottom))
+        fills.append((1 - w) * above + w * below)
+    depth = np.minimum(1, 4 * np.minimum(w, 1 - w))
+    out = light.copy()
+    out[top:bottom + 1] = (1 - depth) * fills[0] + depth * fills[1]
+    return out
+
+
+def borrow(out, name, want):
+    """Bring a layer up to `want` with light from the glow, as far as there is any."""
+    extra = np.clip(want - out[name], 0, out["glow"])
+    out[name], out["glow"] = out[name] + extra, out["glow"] - extra
+
+
+def split(luma, t, rms):
+    """({layer: exposure}, {layer: how much of that is an estimate}, path of the line) for drawing t.
+
+    Layers lie on top of each other: what is behind a stroke is taken from beside it,
+    and the stroke gets only the light it adds. The exposures sum to the drawing's."""
     x, y = np.arange(R.W, dtype=np.float32), np.arange(R.H, dtype=np.float32)[:, None]
     away = np.abs(y - R.MID_Y)
     img = luma[t]
     total = exposure(img)
     f = img.astype(np.float32)
     thin = np.maximum(blur(f, 0.7) - blur(f, 2.5), 0)
+    out, guessed = {}, {}
 
-    slow = np.minimum(exposure(slow_light(luma, t)) / (total + 1e-4), 1)
+    slow = np.minimum(exposure(slow_light(luma, t)), total)
     zone = np.zeros_like(x)                             # columns that hold the figure and its wake
     if R.FIGURE[0, 0] <= t <= R.FIGURE[-1, 0]:
         cx = R.figure_x(t)
         reach = 90 if t < R.WAKE_FIRST else 380
         zone = np.clip((x - cx + 95) / 15, 0, 1) * np.clip((cx + reach - x) / 40, 0, 1)
         slow = slow * (1 - zone * np.clip((away - 40) / 20, 0, 1))   # it lights up often enough to pass for slow light
-    left = 1 - slow
-    out = {}
 
+    # The line: what it adds to the light above and below it. Where other light drowns it, as bright as it is nearby.
     path = follow_line(thin, R.travelling_line(t, rms))
     on_line = np.exp(-(y - path[None]) ** 2 / (2 * 1.5 ** 2))
-    out["line"] = on_line * np.clip(thin / 25, 0, 1)
-    rest = 1 - out["line"]
+    behind = cv2.morphologyEx(total, cv2.MORPH_OPEN, np.ones((LINE_ROWS, 1), np.uint8))
+    seen = on_line * (total - behind)
+    peak = seen.max(0)
+    usual = np.array([np.median(peak[max(0, c - 60):c + 60]) for c in range(0, R.W, 20)])
+    usual = np.interp(x, np.arange(0, R.W, 20), usual).astype(np.float32)
+    out["line"] = np.maximum(seen, np.minimum(on_line * usual, total - slow))
+    guessed["line"] = out["line"] - seen
+    slow = np.minimum(slow, total - out["line"])
 
-    near = np.clip((16 - away) / 8, 0, 1)
-    out["glow"], out["sheets"] = rest * slow * near, rest * slow * (1 - near)
-    rest = rest * left
+    # The sheets run on behind the glow; the glow is what the middle has on top of them.
+    out["sheets"] = np.minimum(across(slow, GLOW_REACH), slow)
+    out["glow"] = slow - out["sheets"]
+    guessed["sheets"] = out["sheets"] * (away <= GLOW_REACH)
+    fast = np.maximum(total - out["line"] - slow, 0)
 
-    ring = np.zeros_like(f)
+    out["ring"] = np.zeros_like(f)
     if R.RING_FIRST <= t <= R.RING_LAST:
         width = 34 if t < 175 else 22
         strip = np.clip((width - np.abs(np.abs(x - R.MID_X) - R.ring_radius(t))) / 4, 0, 1)
-        ring = strip[None] * np.clip((away - 6) / 6, 0, 1) * cv2.dilate(vertical_strokes(img), np.ones((9, 5)))
-    out["ring"] = rest * ring
-    rest = rest * (1 - ring)
+        adds = fast - cv2.morphologyEx(fast, cv2.MORPH_OPEN, np.ones((1, 25), np.uint8))      # a line crossing the spikes stays behind
+        spikes = strip[None] * cv2.dilate(vertical_strokes(img), np.ones((9, 5))) * adds
+        out["ring"] = np.minimum(across(spikes, 12), fast)
+        fast = fast - out["ring"]
+    guessed["ring"] = out["ring"] * (away <= 12)
 
-    figure = zone * np.clip((away - 14) / 10, 0, 1)
+    out["figure"] = np.zeros_like(f)
     if zone.any():
-        lines = cv2.dilate(long_strokes((thin > 12) & (f > 70)), np.ones((9, 9), np.uint8))
-        figure = figure * (1 - blur(lines.astype(np.float32), 1.5))
-    out["figure"] = rest * figure
-    out["sound"] = rest * (1 - figure)
-    return out, path
+        lines = blur(cv2.dilate(long_strokes((thin > 12) & (f > 70)), np.ones((9, 9), np.uint8)).astype(np.float32), 1.5)
+        beside = blur(cv2.morphologyEx(fast, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))), 1.5)
+        body = zone * ((1 - lines) * fast + lines * np.minimum(beside, fast))
+        want = np.minimum(across(body, 20), fast + out["glow"])
+        out["figure"] = np.minimum(want, fast)
+        borrow(out, "figure", want)
+        fast = np.maximum(fast - want, 0)
+        guessed["figure"] = out["figure"] * np.maximum(lines, away <= 20)
+    else:
+        guessed["figure"] = out["figure"]
+
+    # A sound line above and below the middle also crosses it, in light that so far counted as glow.
+    out["sound"] = fast
+    crossing = blur(cv2.morphologyEx(fast, cv2.MORPH_CLOSE, np.ones((9, 1), np.uint8)), 2)
+    crossing = crossing * np.clip((10 - away) / 3, 0, 1) * np.clip((crossing - 0.1) / 0.2, 0, 1)
+    borrow(out, "sound", np.maximum(fast, crossing))
+    guessed["sound"] = out["sound"] - fast
+    guessed["glow"] = out["glow"]
+    return out, guessed, path
 
 
 def one(t):
-    s, path = shares(LUMA, t, RMS[t])
-    e = exposure(CLIP_RGB[t])
-    total = exposure(LUMA[t])
-    light = {k: float((s[k] * total).sum()) for k in LAYERS}
-    frames = np.stack([np.round(255 * -np.expm1(-e * s[k][..., None])).astype(np.uint8) for k in LAYERS])
-    return t, frames, light, path
+    parts, guessed, path = split(LUMA, t, RMS[t])
+    e, total = exposure(CLIP_RGB[t]), exposure(LUMA[t])
+    light = {k: float(parts[k].sum()) for k in LAYERS}
+    guess = {k: float(guessed[k].sum()) for k in LAYERS}
+    frames = np.stack([np.round(255 * -np.expm1(-e * (parts[k] / np.maximum(total, 1e-6))[..., None])).astype(np.uint8) for k in LAYERS])
+    return t, frames, light, guess, path
 
 
 def main():
@@ -165,25 +215,34 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     todo = a.frames or list(range(R.N))
     store = {k: np.lib.format.open_memmap(os.path.join(OUT, k + ".npy"), "w+", np.uint8, (R.N, R.H, R.W, 3)) for k in LAYERS}
-    light, paths = {}, np.zeros((R.N, R.W), np.float32)
+    light, guess, paths = {}, {}, np.zeros((R.N, R.W), np.float32)
     cv2.setNumThreads(1)
     with ProcessPoolExecutor(a.jobs) as pool:          # forked, so the clip is shared
-        for t, frames, amount, path in pool.map(one, todo):
+        for t, frames, amount, unsure, path in pool.map(one, todo):
             for k, f in zip(LAYERS, frames):
                 store[k][t] = f
-            light[t], paths[t] = amount, path
+            light[t], guess[t], paths[t] = amount, unsure, path
     np.save(os.path.join(OUT, "line_path.npy"), paths)
     total = sum(sum(v.values()) for v in light.values())
-    stats = {"share_of_light": {k: sum(v[k] for v in light.values()) / total for k in LAYERS}, "per_drawing": light}
+    stats = {"share_of_light": {k: sum(v[k] for v in light.values()) / total for k in LAYERS},
+             "estimated": {k: sum(v[k] for v in guess.values()) / max(sum(v[k] for v in light.values()), 1e-9) for k in LAYERS},
+             "per_drawing": light}
     with open(os.path.join(OUT, "stats.json"), "w") as f:
         json.dump(stats, f)
     print({k: round(v, 3) for k, v in stats["share_of_light"].items()})
+    print("of which estimated:", {k: round(v, 3) for k, v in stats["estimated"].items()})
     if a.video:
         write_video(a.video, todo, store)
 
 
-def panel(img, title, size=(960, 540)):
+def panel(img, title, size=(960, 540), reach=0):
+    """One cell of the video. Marks at both sides show the rows, `reach` px either side of the middle, that are partly estimated."""
     img = cv2.resize(img, size, interpolation=cv2.INTER_AREA)
+    if reach:
+        for y in (R.MID_Y - reach, R.MID_Y + reach):
+            y = int(round(y * size[1] / R.H))
+            for a, b in ((0, 26), (size[0] - 26, size[0])):
+                cv2.line(img, (a, y), (b, y), (255, 150, 60), 2)
     cv2.putText(img, title, (24, 48), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (225, 235, 220), 2, cv2.LINE_AA)
     return img
 
@@ -200,7 +259,7 @@ def write_video(path, todo, store):
         for k in LAYERS:
             mixed += store[k][t].max(2, keepdims=True) * (np.array(tint[k], np.float32) / 255)
         cells = [panel(CLIP_RGB[t], "Original"), panel(np.minimum(mixed, 255).astype(np.uint8), "Layers in false colour")]
-        cells += [panel(store[k][t], TITLES[k]) for k in LAYERS]
+        cells += [panel(store[k][t], TITLES[k], reach=ESTIMATED[k]) for k in LAYERS]
         p.stdin.write(np.vstack([np.hstack(cells[i:i + 2]) for i in range(0, 8, 2)]).tobytes())
     p.stdin.close()
     if p.wait():
