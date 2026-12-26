@@ -77,6 +77,18 @@ export function kernelTaps(S, N, eps = TAIL_EPS) {
   return t;
 }
 
+/** gaussTaps() at full radius, kept: a clip has only a few looks, and playback asks for them at every picture. */
+const wrapCache = new Map();
+export function wrapTaps(S, N) {
+  const key = `${S}|${N}`;
+  let t = wrapCache.get(key);
+  if (!t) {
+    if (wrapCache.size > 64) wrapCache.clear();
+    wrapCache.set(key, t = gaussTaps(S, N, tapRadius(S)));
+  }
+  return t;
+}
+
 /** Python's _good_size: smallest m >= n with only prime factors 2, 3, 5. */
 export function goodSize(n) {
   for (let m = n; ; m++) {
