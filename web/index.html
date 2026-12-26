@@ -16,10 +16,10 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 <link rel="modulepreload" href="webgl2/strands.js">
 <link rel="modulepreload" href="webgl2/tiles.js">
 <link rel="modulepreload" href="stages.js">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- As media="print" until it has arrived, so that the text and the waveform don't wait for it. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500&family=Saira+Condensed:wght@600&display=swap" media="print" onload="this.media='all'">
 <style>
-  /* From this site, so that no other server can hold up the page. */
-  @font-face { font-family: Saira; font-weight: 400 500; font-display: swap; src: url(fonts/saira.woff2) format("woff2"); }
-  @font-face { font-family: "Saira Condensed"; font-weight: 600; font-display: swap; src: url(fonts/saira-condensed-600.woff2) format("woff2"); }
   :root { color-scheme: dark; --ink: #eef6e6; --soft: #c3d1b8; --lit: #a6f25a; --gutter: max(5vw, 16px); }
   * { box-sizing: border-box; }
   body { margin: 0; background: #000; color: var(--ink); font: 400 19px/1.6 Saira, system-ui, sans-serif; overflow-x: clip; }
