@@ -52,7 +52,8 @@ passes. The bare-strands stage of the story page fades the tint in with the ligh
   levels on average, 3.49 in the clip, and the two changes correlate at 0.967 (before:
   0.960). In the faint parts, 0.79 (before: 0.76). So the wisps don't add flicker.
 * **Per drawing:** 33 lines and 67 wisps on average.
-* **Download:** 6.1 MB with gzip, 4.3 MB with the lines alone. Wisps are most of that.
+* **Download:** this took it from 4.3 to 6.1 MB, mostly for the wisps. A better pack brought it
+  to 3.7 MB (`docs/web-webgl2.md`).
 
 ## What it still gets wrong
 

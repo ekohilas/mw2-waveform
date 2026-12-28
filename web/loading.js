@@ -14,6 +14,7 @@ export function addItem(name, total = null) {
 }
 
 export function updateItem(item, update) {
+  if (Object.keys(update).every((k) => item[k] === update[k])) return;
   Object.assign(item, update);
   changes.dispatchEvent(new Event('change'));
 }

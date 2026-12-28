@@ -117,7 +117,7 @@ function halfBits(v) {
 // ---- contexts of each kind of number, one after the other
 let used = 0;
 const take = (n) => { const at = used; used += n; return at; };
-const KIND = take(3), COUNT = take(2 * MAG), FIRST = take(8 * MAG), FIRST_SIGN = take(1), LENGTH = take(2 * MAG), LENGTH_SIGN = take(2), CUT = take(1);
+const KIND = take(3), COUNT = take(2 * MAG), FIRST = take(8 * MAG), FIRST_SIGN = take(2), LENGTH = take(2 * MAG), LENGTH_SIGN = take(2), CUT = take(1);
 const B = take(21 * 16 * 4 * MAG), B_SIGN = take(14 * 16);
 const U = take(18 * 10 * 10 * 2 * MAG), U_SIGN = take(16 * 3 * 2);
 const Y = take(32 * 12 * 4 * MAG), Y_SIGN = take(34 * 34);
@@ -189,7 +189,9 @@ function codeCurves(c, T, S, d) {
     // width
     p = d1 = d2 = owed = 0;
     for (let i = at; i < end; i++) {
-      const step = T.stepU[most(i - at)], top = 255 / step | 0, now = W ? Math.max(0, Math.min(top, Math.round((u[i] + owed) / step))) : 0;
+      const step = T.stepU[most(i - at)], top = 255 / step | 0;
+      owed = Math.max(-step, Math.min(step, owed));               // a coarse step's rest is too much for a bright point
+      const now = W ? Math.max(0, Math.min(top, Math.round((u[i] + owed) / step))) : 0;
       let v;
       if (i === at) v = size(c, FIRST + (2 + wisp) * MAG, now) * step;
       else {
@@ -200,7 +202,7 @@ function codeCurves(c, T, S, d) {
           U_SIGN + ((p >> 4) * 3 + (d1 > 0 ? 2 : d1 < 0 ? 1 : 0)), now - guess)) * step;
         d2 = d1; d1 = v - p;
       }
-      if (W) owed = Math.max(-step, Math.min(step, u[i] + owed - v));
+      if (W) owed = u[i] + owed - v;
       u[i] = p = v;
     }
     // position. x never goes back, and a control point is about as far from the last one as the others are.
@@ -213,8 +215,8 @@ function codeCurves(c, T, S, d) {
       if (i === at) {
         const mid = Math.round(20340 / step);
         py = y[i] = (mid + signed(c, FIRST + (4 + wisp) * MAG, FIRST_SIGN, now - mid)) * step;
-        const to = Math.ceil(x0 / step);
-        px = x[i] = (to + size(c, FIRST + (6 + wisp) * MAG, W ? Math.max(0, near(x[i], x[i + 1], step) - to) : 0)) * step;
+        const to = Math.round(x0 / step);       // the strand before starts at x0, or a rounding step past this one
+        px = x[i] = (to + signed(c, FIRST + (6 + wisp) * MAG, FIRST_SIGN + 1, W ? near(x[i], x[i + 1], step) - to : 0)) * step;
         x0 = px;
         continue;
       }
