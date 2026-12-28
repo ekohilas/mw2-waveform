@@ -28,10 +28,14 @@ picture, at most in 1080p, and zooms in as the reader scrolls. From there only t
 slice on screen is drawn (`setScale(s, width)`), which leaves room for 4K:
 1440×2160 instead of 3840×2160. While the traces load, and without WebGL2, the page
 shows `web/poster.jpg`, the first frame. `npm run still` writes it again; do that
-when the traces or the renderer change. One section opens a tall window onto the original
-clip. The clip lies exactly over the drawing and sets the clock while it plays, so
-both show the same picture. Where a phone doesn't start video by itself, both stop
-until the reader taps Play. `web/stages.js` changes the
+when the traces or the renderer change. In one section, a tall window
+onto the original clip moves across the screen as the reader scrolls. The clip lies
+exactly over the drawing. `web/footage.js` decodes it picture by picture with
+WebCodecs, as the drawing asks for them, so the two are always in step and keep
+running where a phone doesn't let a `<video>` start by itself. Browsers without
+WebCodecs leave the window out. The page downloads the clip after the traces.
+`npm run clip` makes `web/original.mp4` from the clip in `reference/`.
+`web/stages.js` changes the
 decoded frame to show a stage of the re-creation (bare strands, light);
 the `data-` attributes on the page's sections say which stage each one shows. It
 also drops the strand parts that are off screen or black: a phone held upright

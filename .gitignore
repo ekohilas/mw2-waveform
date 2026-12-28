@@ -4,7 +4,7 @@
 *.mov
 *.webm
 *.wav
-# ...except the trimmed reference clips, see reference/README.md
+# ...except the trimmed clips, see reference/README.md and tools/web/make_clip.mjs
 !reference/teaser-waveform.mp4
 !reference/teaser-waveform-audio.mp4
 !web/original.mp4
