@@ -6,7 +6,7 @@ brown runs into the side of a white line and a bundle changes colour in patches.
 This last step keeps all lines and wisps, and fits again
 
 * the tint, on cells of CELL px;
-* the haze in its three colours, on the same controls as before.
+* the haze's red and blue, on the same controls as before.
 
 It takes the traces of finish.py, or its own, so it can run again after the lines
 changed. As no line moves, their light is drawn once per drawing, which makes a
@@ -124,6 +124,7 @@ def recolour(bgr, strands, haze, tint, look, iters=ITERS):
         L = L / float(lit) + 1e-4 * jumps(hz) + 2e-5 * hz.sum()
         opt.zero_grad()
         L.backward()
+        p.grad[1] = 0                                                # the haze's green is its brightness: finish.py's fits better
         opt.step()
         sch.step()
         with torch.no_grad():
