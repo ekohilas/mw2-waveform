@@ -7,7 +7,8 @@ import { wholeTint } from './codec.js';
  * Fetch a pack and read it as it arrives. Resolves once the index is in; the
  * frames follow in order. The result has the index as `meta`, plus
  *   has(c)    whether content frame c can be drawn
- *   progress  arrived share of the file, 0..1
+ *   size      of the file, bytes
+ *   progress  arrived share of it, 0..1
  *   whole     promise for the end of it all
  * onProgress runs after every chunk, and when a frame is ready. `response` is what fetch() returned.
  */
@@ -40,9 +41,9 @@ export async function loadPack(response, onProgress = () => {}) {
   await collect(base);
   const meta = JSON.parse(new TextDecoder().decode(buf.subarray(12, base)));
   const byC = new Map(meta.frames.map((fr) => [fr.c, fr]));
-  const pack = { meta, base, byC, progress: 0, has: (c) => byC.get(c).ready === true };
+  const pack = { meta, base, byC, progress: 0, size: 0, has: (c) => byC.get(c).ready === true };
   if (meta.dtype === 'f32') {                    // for comparisons only, so it needn't show before its end
-    const last = meta.frames.at(-1), size = base + last.off.tint + 2 * meta.tint[0] * meta.tint[1] * 4;
+    const last = meta.frames.at(-1), size = pack.size = base + last.off.tint + 2 * meta.tint[0] * meta.tint[1] * 4;
     pack.whole = collect(size).then(() => {
       pack.buf = buf.buffer;
       for (const fr of meta.frames) fr.ready = true;
@@ -53,7 +54,7 @@ export async function loadPack(response, onProgress = () => {}) {
     return pack;
   }
   if (meta.dtype !== 'coded') throw new Error(`unknown kind of trace pack (${meta.dtype}): run tools/web/pack_traces.py`);
-  const size = meta.frames.reduce((a, fr) => a + fr.size, base);
+  const size = pack.size = meta.frames.reduce((a, fr) => a + fr.size, base);
   const worker = new Worker(new URL('./codec.js', import.meta.url), { type: 'module' });
   pack.whole = new Promise((resolve, reject) => {
     let next = 0;
