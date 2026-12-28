@@ -35,6 +35,7 @@ test('a phone shows the whole waveform first, then a close-up', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForSelector('.drawn');
+  await page.waitForSelector('#loading', { state: 'hidden' });           // all loaded, and nobody opened the list
   const width = () => page.evaluate(() => document.getElementById('picture').getBoundingClientRect().width);
   assert.ok(Math.abs(await width() - 390) < 1, `the opening picture is ${await width()} px wide on a 390 px screen`);
   await page.evaluate(() => document.querySelector('section:nth-of-type(2) .figure').scrollIntoView({ block: 'center' }));
@@ -80,7 +81,7 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
   await page.close();
 });
 
-test('the loading text shows the share of the traces that has arrived, then goes away', async () => {
+test('the loading text shows the share of the traces that has arrived, and a tap what is loading, then goes away', async () => {
   const traces = fs.readFileSync(path.join(ROOT, 'web/data/traces.bin'));
   const half = Math.ceil(traces.length / 2);
   let finish;
@@ -97,12 +98,29 @@ test('the loading text shows the share of the traces that has arrived, then goes
       const { fetch } = window;
       window.fetch = (what, ...rest) => fetch(what === 'data/traces.bin' ? url : what, ...rest);
     }, `http://127.0.0.1:${slow.address().port}/`);
+    await page.route('https://fonts.googleapis.com/**', (route) => route.abort());   // a font that arrives halfway changes the text's width
     await page.goto(`${site.url}/web/index.html`);
     const reads = (text) => page.waitForFunction((t) => document.getElementById('loading').textContent === t, text);
     await reads('Loading 50%');
     const box = await page.locator('#loading').boundingBox();
     assert.ok(box.y < 40 && box.x > 195 && box.x + box.width <= 390, `the text is at ${JSON.stringify(box)}, not in the top right`);
+
+    const list = page.locator('#items');
+    assert.ok(!await list.isVisible(), 'the list is closed at first');
+    await page.touchscreen.tap(box.x + box.width / 2, box.y - 4);         // just above the text: the area to tap is larger
+    await list.waitFor();
+    const size = (n) => (n / 1e6).toFixed(1), total = `${size(traces.length)} MB`;
+    assert.deepEqual(await list.locator('li').allInnerTexts().then((all) => all.map((t) => t.split(/\s*\n\s*/))),
+      [['Waveform lines', `${size(Math.floor(half / 1e5) * 1e5)} of ${total}`]]);
+    const opened = await list.boundingBox();
+    assert.ok(opened.x >= 0 && opened.x + opened.width <= 390, `the list is at ${JSON.stringify(opened)}, not all on screen`);
+    assert.deepEqual(await page.locator('#loading').boundingBox(), box, 'the text stays put when the list opens');
+
     finish();
+    await reads('Loading 100%');
+    assert.equal(await list.locator('span').innerText(), total, 'the open list follows the download');
+    assert.ok(await list.isVisible(), 'the list stays while someone may be reading it');
+    await page.locator('#loading').tap();
     await page.waitForSelector('#loading', { state: 'hidden' });
     assert.equal(await page.locator('.still').count(), 0, 'the text went away because the page failed');
   } finally {
