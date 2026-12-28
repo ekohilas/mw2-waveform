@@ -17,6 +17,7 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 <link rel="modulepreload" href="webgl2/tiles.js">
 <link rel="modulepreload" href="stages.js">
 <link rel="modulepreload" href="loading.js">
+<link rel="modulepreload" href="enter.js">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Science Gothic is a free revival of Bank Gothic, the typeface of the Modern Warfare 2 logo. Share stands in for ITC Conduit, the one in its menus.
      As media="print" until it has arrived, so that the text and the waveform don't wait for it. -->
@@ -69,6 +70,16 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   .figure.arrive::after { animation: settle .85s linear; }
   @keyframes cool { 0%, 20% { opacity: 1; } }
   @keyframes settle { 0%, 40% { opacity: 1; } }
+  /* Letter by letter (enter.js). */
+  .split::before { opacity: var(--streak, 0); }
+  .split b { font-weight: inherit; }
+  .figure.split { background: none; }
+  .figure.split b { display: inline-block; padding-bottom: .1em; margin-bottom: -.1em; background: #84a848 url(mesh.webp) 0 0 / auto 100%; -webkit-background-clip: text; background-clip: text; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .over { position: absolute; inset: 0; pointer-events: none; }
+  .over i { position: absolute; font-style: normal; white-space: nowrap; transform: translateX(-50%); }
+  .over .hot { color: #fff; text-shadow: 0 0 .08em #fff, 0 0 .3em #d8ffc4, 0 0 .5em #6fe03c; }
+  .over .dim { color: #9fd98a; text-shadow: 0 0 .2em #4c994c; }
   @media (forced-colors: active) { .figure { color: CanvasText; background: none; } [data-text]::before, [data-text]::after { content: none; } }
   p { margin: 16px 0 0; }
   a { color: var(--lit); }
@@ -163,6 +174,7 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 import { loadPack, decodeFrame, contentIndex } from './webgl2/pack.js';
 import { TraceRenderer } from './webgl2/renderer.js';
 import { stageFrame, cropFrame } from './stages.js';
+import { enter, known } from './enter.js';
 import { items, addItem, updateItem, percent, amount, changes } from './loading.js';
 
 const FPS = 60000 / 1001, LAST = 539;
@@ -192,12 +204,14 @@ let view = { ...FINISHED };
 
 // The light on headings and numbers. Below the opening screen, each stays
 // hidden until it is on screen, and then arrives as in the trailer.
+const way = new URLSearchParams(location.search).get('enter');   // to compare: ?enter=typed or ?enter=decode
 const arrivals = new IntersectionObserver((entries) => {
   for (const { target, isIntersecting, boundingClientRect } of entries) {
     const passed = boundingClientRect.bottom < 0;   // scrolled past, or the page opened further down
     if (!isIntersecting && !passed) continue;
     target.classList.remove('waiting');
-    target.classList.toggle('arrive', !passed);
+    if (known(way) && !passed) document.fonts.ready.then(() => enter(target, way));
+    else target.classList.toggle('arrive', !passed);
     arrivals.unobserve(target);
   }
 }, { rootMargin: '0px 0px -6% 0px' });
