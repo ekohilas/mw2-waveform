@@ -85,7 +85,8 @@ compare only within this table):
 .venv/bin/python -m tools.trace.smooth --all --jobs 4 --out /tmp/lines            # about 4 h on 4 CPU cores
 .venv/bin/python -m tools.trace.finish --all --jobs 4 --traces /tmp/lines --out /tmp/finished   # about 1 h 40 min
 .venv/bin/python -m tools.trace.detail --all --jobs 4 --traces /tmp/finished --out /tmp/detailed   # about 1 h, see fine-lines.md
-.venv/bin/python -m tools.trace.recolour --all --jobs 4 --traces /tmp/detailed --out out/traces   # about 15 min
+.venv/bin/python -m tools.trace.relight --all --jobs 4 --traces /tmp/detailed --out /tmp/relit      # about 1 h, see fine-lines.md
+.venv/bin/python -m tools.trace.recolour --all --jobs 4 --traces /tmp/relit --out out/traces   # about 15 min
 python3 tools/web/pack_traces.py
 npm run still && npm run test:look:update && npm run test:speed:update
 ```

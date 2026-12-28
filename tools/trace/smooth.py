@@ -128,6 +128,13 @@ def soften(img, sigma):
     return sum(k[i] * x[:, :, i:i + W] for i in range(2 * r + 1))
 
 
+def peaks(lt):
+    """Green light in the middle of a faint line, per unit of b, in each width layer (all of its light, if glow_b is 0)."""
+    s, A = lt["sigma"], lt["A"][:, 1].clone()
+    out = [float((A * s / torch.sqrt(s ** 2 + w ** 2)).sum()) for w in lt["soft_sigma"].tolist()]
+    return [float(A[0] if lt["glow_b"] > 0 else A.sum()), *out]
+
+
 def bspline_matrix(n_ctrl: int, n_out: int) -> np.ndarray:
     """[n_out, n_ctrl] clamped uniform cubic B-spline basis (rows sum to 1)"""
     k = min(3, n_ctrl - 1)
@@ -208,7 +215,7 @@ class Smooth:
         for q, s in enumerate(st):
             n = len(s["x"])
             L = np.hypot(np.diff(s["x"]), np.diff(s["y"])).sum()
-            m = max(4, int(math.ceil(L / self.vstep)) + 1)
+            m = s.get("m") or max(4, int(math.ceil(L / self.vstep)) + 1)      # vertices
             A = bspline_matrix(n, m)
             i, j = np.nonzero(A)
             ii.append(i + r0); jj.append(j + c0); vv.append(A[i, j])
@@ -263,7 +270,7 @@ class Smooth:
             o, out = 0, []
             for s in self.strands:
                 n = len(s["x"])
-                out.append({k: c[k][o:o + n].copy() for k in "xybu"})
+                out.append({**s, **{k: c[k][o:o + n].copy() for k in "xybu"}})
                 o += n
             self.strands = out
         self.hz = F.softplus(P["hz"]).detach().numpy()

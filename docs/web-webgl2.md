@@ -127,7 +127,9 @@ geometry and the FFT's wrap-around periods are the same as in Python.
 2. **Splat.** Each sample is a 2×2 point sprite centred on `floor(p) + 1`.
    The fragment weight is `(1 − |dx|)(1 − |dy|)`, which is exactly the
    bilinear splat, accumulated with additive float blending. The splat
-   buffer's r, g and b channels hold width layers 0, 1 and 2.
+   buffer's r, g and b channels hold width layers 0, 1 and 2, and a holds
+   the part of layer 0 that glows: `b / (b + glow_b)` of a sample's light, so
+   that faint lines stay thin (`docs/fine-lines.md`).
 3. **Wide strokes (layer 2, `soft_sigma[1]`, 7 trace px).** The layer is
    box-binned by D, a power of 2 with `S / D ≥ 3`. It is blurred on the
    binned grid with a periodic kernel, then bilinearly upsampled. The bin and
@@ -141,7 +143,8 @@ geometry and the FFT's wrap-around periods are the same as in Python.
    `hypot(soft_sigma[0], σ_k)`, one channel per k. While the blur stays at
    least 3 bins wide, the layer is binned like the wide glow (mostly 2×2 at
    4K, never at 960×540).
-5. **Sharp strands (layer 0).** Blurred by the three σ_k at full resolution,
+5. **Sharp strands (layer 0).** Channel r is blurred by σ_0, the thin core, and
+   channel a by the wider σ_k. That is done at full resolution,
    except at 4K: there the wide one (2.2 trace px) is blurred in layer 1's 2×2
    bins and added to that layer, which saves almost half of all blur reads.
    Equal σ_k, true for every fitted look (`σ[1] = σ[2]`), share one kernel.

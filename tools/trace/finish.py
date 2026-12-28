@@ -130,9 +130,7 @@ class Finish(S.Smooth):
         lt = self.look_t
         with torch.no_grad():
             E = self.exposure(self.params(), 1, lt)[1].numpy()
-        # peak green light of a line of b = 1 in each width layer
-        s, A = lt["sigma"], lt["A"][:, 1]
-        peak = [float((A * s / torch.sqrt(s ** 2 + w ** 2)).sum()) for w in (0.0, *lt["soft_sigma"].tolist())]
+        peak = S.peaks(lt)
         level = lambda e: 255 * (1 - np.exp(-np.maximum(e, 1e-6) ** float(lt["contrast"])))
         out = []
         for w in self.strands:
