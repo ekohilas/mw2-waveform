@@ -35,7 +35,9 @@ WebCodecs, as the drawing asks for them, so the two are always in step and keep
 running where a phone doesn't let a `<video>` start by itself. Browsers without
 WebCodecs leave the window out. The page downloads the clip after the traces.
 `npm run clip` makes `web/original.mp4` from the clip in `reference/`.
-`web/stages.js` changes the
+The headings and big numbers are lit like
+the logo and the date at the end of the trailer. The numbers' mesh of lines,
+`web/mesh.webp`, is drawn by `npm run mesh`, not cut from the footage. `web/stages.js` changes the
 decoded frame to show a stage of the re-creation (bare strands, light);
 the `data-` attributes on the page's sections say which stage each one shows. It
 also drops the strand parts that are off screen or black: a phone held upright

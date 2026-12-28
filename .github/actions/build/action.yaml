@@ -28,6 +28,6 @@ runs:
         DESTINATION: ${{ inputs.build_destination_path }}
       run: |
         mkdir -p "$DESTINATION/data"
-        cp web/index.html web/stages.js web/footage.js web/loading.js web/poster.jpg web/original.mp4 "$DESTINATION/"
+        cp web/index.html web/stages.js web/footage.js web/loading.js web/poster.jpg web/mesh.webp web/original.mp4 "$DESTINATION/"
         cp -r web/webgl2 "$DESTINATION/"
         cp web/data/traces.bin "$DESTINATION/data/"
