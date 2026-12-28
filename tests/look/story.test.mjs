@@ -98,6 +98,7 @@ test('the loading text shows the share of the traces that has arrived, and a tap
       const { fetch } = window;
       window.fetch = (what, ...rest) => fetch(what === 'data/traces.bin' ? url : what, ...rest);
     }, `http://127.0.0.1:${slow.address().port}/`);
+    await page.route('https://fonts.googleapis.com/**', (route) => route.abort());   // a font that arrives halfway changes the text's width
     await page.goto(`${site.url}/web/index.html`);
     const reads = (text) => page.waitForFunction((t) => document.getElementById('loading').textContent === t, text);
     await reads('Loading 50%');
