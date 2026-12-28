@@ -19,7 +19,7 @@ TOL = 1e-3            # largest miss for a strand to count as the spline, px (an
 ROUNDING = 1.5e-4   # a miss this small comes from the traces' float32
 RATIO = 2.77          # vertices per control point, roughly: where to start looking
 HAZE_GRID = (23, 40)  # HAZE_CELL = 24 px in smooth.py
-HAZE_TOL = 2e-6
+HAZE_TOL = 5e-5       # a fifth of a step of the pack
 
 
 def basis(n, m, rows):
@@ -129,7 +129,7 @@ def haze_controls(haze, r0, r1):
     P, Q = np.linalg.pinv(U, rcond=1e-6), np.linalg.pinv(V)
     full = h
     for _ in range(3000):                    # values that were cut off at 0 were at or below it
-        c = P @ full @ Q.T
+        c = np.maximum(P @ full @ Q.T, 0)    # they came from softplus: never negative
         out = U @ c @ V.T
         if np.abs(np.maximum(out, 0) - h).max() < HAZE_TOL:
             return c

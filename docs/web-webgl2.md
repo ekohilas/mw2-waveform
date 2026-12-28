@@ -11,12 +11,12 @@ level when it reads the lossless pack.
 ```
 python3 -m http.server 8000                   # from the repo root
 # open http://localhost:8000/web/webgl2/
-python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (27 MB, 6 MB with gzip, numpy only)
+python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (3.7 MB, needs numpy and node)
 python3 tools/web/pack_traces.py --float32    # optional pack of every vertex, no rounding -> web/data/traces_f32.bin (37 MB)
 ```
 
 `web/data/traces.bin` is committed, so there is no build step. Re-pack and
-commit it only when `out/traces/` changes: each version adds about 6 MB to
+commit it only when `out/traces/` changes: each version adds about 4 MB to
 the history. The rest of `web/data/` is gitignored.
 
 On a push to `main`, `.github/workflows/deploy.yaml` publishes the story page
@@ -28,7 +28,9 @@ picture, at most in 1080p, and zooms in as the reader scrolls. From there only t
 slice on screen is drawn (`setScale(s, width)`), which leaves room for 4K:
 1440×2160 instead of 3840×2160. While the traces load, and without WebGL2, the page
 shows `web/poster.jpg`, the first frame. `npm run still` writes it again; do that
-when the traces or the renderer change. `web/stages.js` changes the
+when the traces or the renderer change. The headings and big numbers are lit like
+the logo and the date at the end of the trailer. The numbers' mesh of lines,
+`web/mesh.webp`, is drawn by `npm run mesh`, not cut from the footage. `web/stages.js` changes the
 decoded frame to show a stage of the re-creation (bare strands, light);
 the `data-` attributes on the page's sections say which stage each one shows. It
 also drops the strand parts that are off screen or black: a phone held upright
@@ -64,30 +66,47 @@ canvas take up to about 12 MB at 960×540, 47 MB at 1080p and 185 MB at 4K
 `tools/trace/smooth.py` fits each strand as a cubic B-spline with a control
 point every ~6 px, and the haze as a 23×40 grid. It then saves a vertex every
 ~2 px and the grid enlarged to 68×120, which is over three times as many numbers.
-`tools/web/curves.py` finds the fitted numbers again, the pack holds those, and
-`decodeFrame()` in `web/webgl2/pack.js` works out the vertices. The recovery is
-exact: only the right number of control points hits all vertices. What isn't such
-a spline is stored point by point.
+The pack is made from the traces in three steps:
 
-| | file | sent with gzip |
-|---|---|---|
-| every vertex, rounded, as differences (before) | 16.9 MB | 9.9 MB |
-| control points of the first smooth lines | 5.3 MB | 3.3 MB |
-| control points of the sharper lines | 6.9 MB | 4.3 MB |
-| **the same with colours and wisps** (`docs/colour-and-wisps.md`) | **27.4 MB** | **6.1 MB** |
+1. **`curves.py` finds the fitted numbers again.** That is exact: only the right number of
+   control points hits all vertices. What isn't such a spline is stored point by point.
+2. **`squeeze.mjs` rounds them where it can't be seen.** A faint or wide stroke may be off
+   by more than a bright, thin one before a pixel changes. The steps of x, y and the
+   width therefore depend on the brightness around a point. They are as large as they
+   can be without moving a pixel beside a single line by more than about 1.5 levels of 255.
+   What rounding takes from the light or the width of a point goes to the next one, so that a
+   line keeps its brightness. Without that, the likeness to the clip dropped by 0.0002.
+3. **`web/webgl2/codec.js` codes what is left**: an adaptive binary range coder. Each number is
+   predicted from those before it, such as the distance to the next point from how far apart
+   the last ones were. The file has the same size with and without gzip.
 
-- **Precision:** x and y are rounded to 1/64 px as before, so no vertex is off by
-  more than 1/128 px. The largest errors in b, u and haze are 0.00012, 0.0039
-  and 0.0002. Compared with drawings from the unrounded traces, the old and the new
-  pack are equally close: 0.05 to 0.08 of 255 levels on average.
-- **Decoding** takes no longer than before (0.4 to 0.5 ms a drawing in Chromium).
-- **Hosts must send it with gzip,** as GitHub Pages does. `python -m http.server`
-  doesn't.
-- **Not done:** an entropy coder made for this data would save roughly another
-  0.5 MB, at the cost of a slower and more complex reader.
+In the browser, `codec.js` is also the worker that unpacks the file while it arrives. It
+keeps its state from one drawing to the next, so the drawings come in order.
+The pages start it before the download, because its script would otherwise share a slow
+connection with the traces and hold up the first picture.
+`decodeFrame()` in `pack.js` works out the vertices when a drawing is needed.
 
-The layout is described at the top of `pack_traces.py`. `--float32` writes a pack
-of every vertex to compare with.
+| | sent |
+|---|---|
+| every vertex, rounded, as differences (gzip) | 9.9 MB |
+| control points of the first smooth lines (gzip) | 3.3 MB |
+| control points of the sharper lines (gzip) | 4.3 MB |
+| the same with colours and wisps (`docs/colour-and-wisps.md`), gzip | 6.1 MB |
+| **the same, rounded by visibility and coded** | **3.7 MB** |
+
+Of the 3.7 MB, the curves take 3.24, the tint 0.35 and the haze 0.12.
+
+- **Precision:** against drawings from the unrounded traces, a lit pixel is off by 0.25 of 255
+  levels on average (0.10 before), and by at most 6 (4 before), in 17 pictures at three
+  sizes. Compared with the pack before, no pixel of any of the 270 drawings moves by more than 5
+  levels at 1280×720. The likeness to the clip stays at 0.9710 (`docs/look-tests.md`).
+- **The haze is the sensitive part.** Steps of 4, 2 and 16 instead of 3, 1 and 10 for red, green
+  and blue save 20 kB and cost about 0.0008 of likeness.
+- **Unpacking** takes 2.5 ms a drawing in Node, in the worker. In memory the drawings take about 12 MB.
+- **Changing the data:** the sizes of the tint and haze grids are in the index, so a finer
+  grid needs no change to the reader. `squeeze.mjs` reads every file back before it says it's done.
+
+`--float32` writes a pack of every vertex to compare with.
 
 ## Rendering (`web/webgl2/renderer.js`)
 
