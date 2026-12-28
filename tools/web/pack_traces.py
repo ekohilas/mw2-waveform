@@ -3,33 +3,28 @@
     python tools/web/pack_traces.py                  # -> web/data/traces.bin (curves, rounded), about 1 min
     python tools/web/pack_traces.py --float32        # -> web/data/traces_f32.bin (every vertex, lossless)
 
-Needs only numpy. web/data/traces.bin is committed so the player works
+Needs numpy, and node for traces.bin. That file is committed so the player works
 straight from a checkout; re-run and commit it only when out/traces/
 changes. The float32 pack stays gitignored.
 
 traces.bin holds the control points and haze grids that curves.py gets back
-from the traces. Rounding a control point moves no vertex by more than it moves
-the point, so x and y stay within 1/128 px. Layout (little endian):
+from the traces. This script writes them to a temporary file, and squeeze.mjs
+rounds and codes them. Every file starts (little endian) with
 
     "MW2T" | u32 version | u32 json_len | json (utf-8)
-    then one blob per drawing, of the `size` in the json index:
-        u16[4][n_strands]   vertices, control points, spline points m, and how many of
-                            those come before the first vertex. As many control points
-                            as vertices: they are the vertices.
-        u8[]                low bytes of x, of y and of b, then u, then low bytes of the haze
-        i8[2][th][tw]       tint
-        u8[]                high bytes of x, of y, of b and of the haze
-    x, y  round((v + Q_OFF) * Q_SCALE), as difference to the control point before (x) or
-          to the line through the two before (y), mod 2^16, signs folded: 0 -1 1 -2 2 ...
-    b     round(b * B_SCALE), stored like y
-    u     round(u / 2 * 255)
-    haze  round(h * HAZE_SCALE) of the grid `haze`: red, green, then blue, in units of the
-          look's haze_rgb, for rows haze_rows of the enlarged grid
-    tint  round(t * TINT_STEPS), t = log2 of the gain of the lines' red, then blue light
 
-All bytes that vary little sit together, because hosts send the file with gzip.
-Each drawing can be read once its blob is there. The json has the look (sigma, A,
-soft_sigma, offset, contrast, haze_rgb, ...), per drawing where that differs from the rest.
+The temporary file then has one blob per drawing, of the `size` in the json index:
+    u16[4][n_strands]   vertices, control points, spline points m, and how many of
+                        those come before the first vertex. As many control points
+                        as vertices: they are the vertices.
+    u16[3][n]           x, y: round((v + Q_OFF) * Q_SCALE); b: round(b * B_SCALE)
+    u8[n]               u: round(u / 2 * 255)
+    u16[3][h][w]        haze: round(h * HAZE_SCALE) of the grid `haze`: red, green, then blue, in
+                        units of the look's haze_rgb, for rows haze_rows of the enlarged grid
+    i8[2][th][tw]       tint: round(t * TINT_STEPS), t = log2 of the gain of the lines' red, then blue light
+
+The json has the look (sigma, A, soft_sigma, offset, contrast, haze_rgb, ...), per drawing
+where that differs from the rest.
 
 The float32 pack has version 1: lens u32, then x, y, b, u, haze and tint as f32, each
 at an offset given in the index.
