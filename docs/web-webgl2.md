@@ -94,7 +94,8 @@ Of the 3.7 MB, the curves take 3.24, the tint 0.35 and the haze 0.12.
 
 - **Precision:** against drawings from the unrounded traces, a lit pixel is off by 0.25 of 255
   levels on average (0.10 before), and by at most 6 (4 before), in 17 pictures at three
-  sizes. The likeness to the clip stays at 0.9710 (`docs/look-tests.md`).
+  sizes. Compared with the pack before, no pixel of any of the 270 drawings moves by more than 5
+  levels at 1280×720. The likeness to the clip stays at 0.9710 (`docs/look-tests.md`).
 - **The haze is the sensitive part.** Steps of 4, 2 and 16 instead of 3, 1 and 10 for red, green
   and blue save 20 kB and cost about 0.0008 of likeness.
 - **Unpacking** takes 2.5 ms a drawing in Node, in the worker. In memory the drawings take about 12 MB.
