@@ -82,6 +82,8 @@ The pack is made from the traces in three steps:
 
 In the browser, `codec.js` is also the worker that unpacks the file while it arrives. It
 keeps its state from one drawing to the next, so the drawings come in order.
+The pages start it before the download, because its script would otherwise share a slow
+connection with the traces and hold up the first picture.
 `decodeFrame()` in `pack.js` works out the vertices when a drawing is needed.
 
 | | sent |

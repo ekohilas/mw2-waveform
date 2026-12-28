@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MW2 waveform: WebGL2 trace player</title>
 <script>
-// Start the download before the modules arrive. URL option: ?data=../data/traces_f32.bin
+// Start the download before the modules arrive, and first the worker that unpacks it: its
+// script would have to share the connection with the traces. URL option: ?data=../data/traces_f32.bin
+window.tracesWorker = new Worker('codec.js', { type: 'module' });
+window.tracesWorker.onerror = (e) => { window.tracesWorker.failed = e; };
 window.tracesResponse = fetch(new URLSearchParams(location.search).get('data') || '../data/traces.bin');
 window.tracesResponse.catch(() => {});           // reported by loadPack()
 </script>
@@ -141,7 +144,7 @@ addEventListener('keydown', (e) => {
 window.player = {
   renderer,
   ready: (async () => {
-    pack = await loadPack(window.tracesResponse, onProgress);
+    pack = await loadPack(window.tracesResponse, onProgress, window.tracesWorker);
     if (shownC < 0) show(frame, true);
     await pack.whole;
     if (q.get('autoplay') === '1') setPlaying(true);
