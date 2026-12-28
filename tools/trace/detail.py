@@ -50,6 +50,7 @@ DARK, BRIGHT = 30, 0.08         # more contrast needed per level of brightness a
 SAME = 0.6          # a new line is dropped if this share of it lies on a line that is there already
 BRIDGE = 5          # clip px of a line that may be missing
 KNOT = 10.0         # px of line per control point
+VSTEP = 4.0         # px between the vertices saved: with so few control points, more would add nothing
 BACK = 0.8          # clip px a line may run back in x before it's split
 BEND, UNEVEN = 4e-6, 2e-4     # price of bends, and of changes of brightness along a line
 SEEN = 3            # smallest change of brightness a line must make, of 255 levels
@@ -192,6 +193,7 @@ class Detail(Finish):
 
     def __init__(self, bgr, strands, n_wisps, haze, tint, look, mask=None):
         S.Smooth.__init__(self, bgr, look, knot=WISP_KNOT, mask=mask)
+        self.vstep = VSTEP
         lines = strands[:len(strands) - n_wisps]
         with torch.no_grad():
             self.lines = T.exposure(self.canvas(S.CLIP), T.pack(lines, self.dev), self.look_t)
@@ -295,7 +297,7 @@ class Detail(Finish):
             col = np.clip(np.round(w["x"] * S.CLIP), 0, E.shape[1] - 1).astype(int)
             row = np.clip(np.round((w["y"] - self.y0) * S.CLIP), 0, E.shape[0] - 1).astype(int)
             e = E[row, col]
-            on = level(e) - level(e - w["b"] * np.interp(w["u"], [0, 1, 2], peak)) >= SEEN
+            on = level(e) - level(e - w["b"] * np.interp(w["u"], [0, 1, 2], peak)) >= SEEN / (1 + w["u"])       # a wide line shows sooner
             on = np.convolve(on, np.ones(3), "same") > 0
             for run in np.split(np.arange(len(on)), np.nonzero(np.diff(on))[0] + 1):
                 if on[run[0]] and len(run) >= 4 and np.hypot(np.diff(w["x"][run]), np.diff(w["y"][run])).sum() >= SHORT:

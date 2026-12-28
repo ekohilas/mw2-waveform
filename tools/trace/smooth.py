@@ -170,6 +170,7 @@ class Smooth:
     def __init__(self, bgr, look, knot=KNOT, mask=None):
         self.dev = torch.device("cpu")
         self.knot = knot
+        self.vstep = VSTEP
         self.look = look
         self.look_t = T.look_tensors(look, self.dev)
         rows = np.nonzero((bgr.max(2) > 4).sum(1) > 2)[0] / CLIP
@@ -207,7 +208,7 @@ class Smooth:
         for q, s in enumerate(st):
             n = len(s["x"])
             L = np.hypot(np.diff(s["x"]), np.diff(s["y"])).sum()
-            m = max(4, int(math.ceil(L / VSTEP)) + 1)
+            m = max(4, int(math.ceil(L / self.vstep)) + 1)
             A = bspline_matrix(n, m)
             i, j = np.nonzero(A)
             ii.append(i + r0); jj.append(j + c0); vv.append(A[i, j])
