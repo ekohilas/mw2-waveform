@@ -11,7 +11,7 @@ level when it reads the lossless pack.
 ```
 python3 -m http.server 8000                   # from the repo root
 # open http://localhost:8000/web/webgl2/
-python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (5 MB, numpy only)
+python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (7 MB, numpy only)
 python3 tools/web/pack_traces.py --float32    # optional pack of every vertex, no rounding -> web/data/traces_f32.bin (37 MB)
 ```
 
@@ -71,8 +71,8 @@ a spline is stored point by point.
 
 | | file | sent with gzip |
 |---|---|---|
-| every vertex, rounded, as differences (before) | 16.9 MB | 9.9 MB |
-| **control points** | **5.3 MB** | **3.3 MB** |
+| every vertex, rounded, as differences (before) | 20.6 MB | 12.5 MB |
+| **control points** | **6.9 MB** | **4.3 MB** |
 
 - **Precision:** x and y are rounded to 1/64 px as before, so no vertex is off by
   more than 1/128 px. The largest errors in b, u and haze are 0.00012, 0.0039
