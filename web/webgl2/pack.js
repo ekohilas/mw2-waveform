@@ -59,7 +59,7 @@ export function parsePack(buf) {
       fr.start = size;
       size += fr.size;
     } else {
-      size = base + fr.off.haze + fr.haze_shape[0] * fr.haze_shape[1] * 4;    // haze is a frame's last array
+      size = base + fr.off.tint + 2 * meta.tint[0] * meta.tint[1] * 4;    // tint is a frame's last array
     }
     fr.end = size;
     byC.set(fr.c, fr);
@@ -151,6 +151,20 @@ function enlargeHaze(grid, gh, gw, h, w, [r0, r1]) {
   return out;
 }
 
+/** Three planes of haze, in units of haze_rgb, as the RGBA light that the renderer takes. */
+function colourHaze(planes, rgb) {
+  const n = planes[0].length, out = new Float32Array(4 * n);
+  for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) out[4 * i + k] = planes[k][i] * rgb[k];
+  return out;
+}
+
+/** The tint's red and blue plane, `scale` steps per unit, as pairs of bytes. */
+function pairTint(planes, scale) {
+  const n = planes.length / 2, out = new Int8Array(2 * n);
+  for (let i = 0; i < n; i++) { out[2 * i] = planes[i] * scale; out[2 * i + 1] = planes[n + i] * scale; }
+  return out;
+}
+
 function decodeCurves({ meta, buf }, fr) {
   const S = fr.n_strands, table = new Uint16Array(buf.slice(fr.start, fr.start + 8 * S));
   const lens = Uint32Array.from(table.subarray(0, S)), n = table.subarray(S, 2 * S), m = table.subarray(2 * S, 3 * S), skip = table.subarray(3 * S);
@@ -158,8 +172,10 @@ function decodeCurves({ meta, buf }, fr) {
   const [gh, gw] = fr.haze || meta.haze, [h, w] = fr.haze_shape || meta.haze_shape;
   let at = fr.start + 8 * S;
   const bytes = (count) => { at += count; return new Uint8Array(buf, at - count, count); };
-  const x0 = bytes(N), y0 = bytes(N), b0 = bytes(N), cu = bytes(N), h0 = bytes(gh * gw);
-  const cx = unfold(x0, bytes(N), n, 1, 'x'), cy = unfold(y0, bytes(N), n, 2, 'y'), cb = unfold(b0, bytes(N), n, 2, 'b'), h1 = bytes(gh * gw);
+  const x0 = bytes(N), y0 = bytes(N), b0 = bytes(N), cu = bytes(N), h0 = bytes(3 * gh * gw), [th, tw] = meta.tint;
+  const tint = pairTint(new Int8Array(buf, at, 2 * th * tw), 1);
+  at += 2 * th * tw;
+  const cx = unfold(x0, bytes(N), n, 1, 'x'), cy = unfold(y0, bytes(N), n, 2, 'y'), cb = unfold(b0, bytes(N), n, 2, 'b'), h1 = bytes(3 * gh * gw);
 
   const x = new Float32Array(total), y = new Float32Array(total), b = new Float32Array(total), u = new Float32Array(total);
   const pos = 1 / meta.q_scale, off = meta.q_off, light = 1 / meta.b_scale, width = 2 / 255;
@@ -188,12 +204,18 @@ function decodeCurves({ meta, buf }, fr) {
       u[i] = (w0 * cu[p] + w1 * cu[p + 1] + w2 * cu[p + 2] + w3 * cu[p + 3]) * width;
     }
   }
+  const look = { ...meta.look, ...fr.look };
   const grid = scratch('grid', gh * gw), dark = 1 / meta.haze_scale;
-  for (let i = 0; i < gh * gw; i++) grid[i] = (h0[i] | h1[i] << 8) * dark;
-  return { c: fr.c, lens, x, y, b, u, haze: enlargeHaze(grid, gh, gw, h, w, fr.haze_rows), hazeW: w, hazeH: h, look: { ...meta.look, ...fr.look } };
+  const planes = [0, 1, 2].map((k) => {
+    for (let i = 0, j = k * gh * gw; i < gh * gw; i++, j++) grid[i] = (h0[j] | h1[j] << 8) * dark;
+    return enlargeHaze(grid, gh, gw, h, w, fr.haze_rows);
+  });
+  return { c: fr.c, lens, x, y, b, u, haze: colourHaze(planes, look.haze_rgb), hazeW: w, hazeH: h, hazeRows: fr.haze_rows,
+    tint, tintW: tw, tintH: th, tintSteps: meta.tint_steps, look };
 }
 
-/** Decoded strand arrays (Float32Array x, y, b, u; Uint32Array lens) and haze. */
+/** Decoded strand arrays (Float32Array x, y, b, u; Uint32Array lens), haze (RGBA light
+ *  per cell, all 0 outside rows hazeRows) and tint (log2 of the red and blue gain of the strands' light, * tintSteps). */
 export function decodeFrame(pack, c) {
   const { meta, buf, base } = pack;
   const fr = pack.byC.get(c);
@@ -201,7 +223,10 @@ export function decodeFrame(pack, c) {
   if (meta.dtype === 'curves') return decodeCurves(pack, fr);
   const [h, w] = fr.haze_shape, f32 = (name, n) => new Float32Array(buf, base + fr.off[name], n);
   const [x, y, b, u] = ['x', 'y', 'b', 'u'].map((k) => f32(k, fr.n_verts));
-  return { c, lens: new Uint32Array(buf, base + fr.off.lens, fr.n_strands), x, y, b, u, haze: f32('haze', h * w), hazeW: w, hazeH: h, look: fr.look };
+  const [th, tw] = meta.tint, hz = f32('haze', 3 * h * w);
+  return { c, lens: new Uint32Array(buf, base + fr.off.lens, fr.n_strands), x, y, b, u,
+    haze: colourHaze([0, 1, 2].map((k) => hz.subarray(k * h * w, (k + 1) * h * w)), fr.look.haze_rgb), hazeW: w, hazeH: h,
+    tint: pairTint(f32('tint', 2 * th * tw), meta.tint_steps), tintW: tw, tintH: th, tintSteps: meta.tint_steps, look: fr.look };
 }
 
 // Output frame i (59.94 fps) shows content frame c (29.97 fps, each held 2 frames).

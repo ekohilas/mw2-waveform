@@ -25,7 +25,7 @@ export function countGl() {
 
     // ---- memory, and objects made while playing
     const BYTES = new Map([[gl.R16F, 2], [gl.RG16F, 4], [gl.RGBA16F, 8], [gl.R32F, 4], [gl.RG32F, 8],
-      [gl.RGBA32F, 16], [gl.R32I, 4], [gl.RG32I, 8], [gl.RGBA8, 4], [gl.R8, 1]]);
+      [gl.RGBA32F, 16], [gl.R32I, 4], [gl.RG32I, 8], [gl.RGBA8, 4], [gl.RG8_SNORM, 2], [gl.R8, 1]]);
     const size = new Map();
     let bound = null;
     hook('bindTexture', (_, t) => { bound = t; });
