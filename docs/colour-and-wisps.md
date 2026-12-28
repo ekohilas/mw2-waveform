@@ -30,7 +30,9 @@ The fit compares with the 1280×720 clip after softening the drawing like the cl
 as `smooth.py` does. Zig-zags can't come back: the old lines don't move, and
 a wisp has only one control point per 20 px.
 
-`recolour.py` keeps the lines and the wisps, and fits the haze again and the tint on 2 px cells. On 4 px cells, neighbouring lines of different colours shared a cell: brown
+`recolour.py` keeps the lines and the wisps, and fits the haze again and the tint on 2 px cells.
+It also makes lines brighter or dimmer, on 12 px cells: a tint can't take green away, so the
+cloud's pale side at 7.7 s stayed green without that. On 4 px cells, neighbouring lines of different colours shared a cell: brown
 ran into the sides of white lines, and bundles changed colour in patches. It compares hue as well
 as light, on 2×2 clip px, because the clip has one colour for each of those. A price on every jump
 between cells (`SMOOTH`) keeps the clip's compression out: at 0.3 the numbers were better, but
@@ -57,14 +59,14 @@ compare only within this table):
 
 | | finish.py | with recolour.py | clip |
 |---|---|---|---|
-| difference from the clip, share of its light | 15.3 % | 14.3 % | 0 |
-| colour error of the lit parts | 0.091 | 0.075 | 0 |
-| white pixels per drawing | 359 | 409 | 426 |
-| structure of the brightness (SSIM of the lit parts) | 0.9197 | 0.9205 | 1 |
-| change from one drawing to the next | 2.58 | 2.61 | 2.72 |
-| download | 3.7 MB | 4.5 MB | |
+| difference from the clip, share of its light | 15.3 % | 14.1 % | 0 |
+| colour error of the lit parts | 0.091 | 0.073 | 0 |
+| white pixels per drawing | 359 | 411 | 426 |
+| structure of the brightness (SSIM of the lit parts) | 0.9197 | 0.9221 | 1 |
+| change from one drawing to the next | 2.58 | 2.59 | 2.72 |
+| download | 3.7 MB | 4.6 MB | |
 
-* **Likeness test** (960×540, all drawings): 0.9741 on average, 0.9710 before `recolour.py`. The accepted score
+* **Likeness test** (960×540, all drawings): 0.9777 on average, 0.9710 before `recolour.py`. The accepted score
   was 0.9624; that gain includes the sharper lines.
 * **Motion**, 16 drawings in a row: from one to the next the picture changes by 3.35
   levels on average, 3.49 in the clip, and the two changes correlate at 0.967 (before:
@@ -86,7 +88,7 @@ compare only within this table):
 .venv/bin/python -m tools.trace.finish --all --jobs 4 --traces /tmp/lines --out /tmp/finished   # about 1 h 40 min
 .venv/bin/python -m tools.trace.detail --all --jobs 4 --traces /tmp/finished --out /tmp/detailed   # about 1 h, see fine-lines.md
 .venv/bin/python -m tools.trace.relight --all --jobs 4 --traces /tmp/detailed --out /tmp/relit      # about 1 h, see fine-lines.md
-.venv/bin/python -m tools.trace.recolour --all --jobs 4 --traces /tmp/relit --out out/traces   # about 15 min
+.venv/bin/python -m tools.trace.recolour --all --jobs 4 --traces /tmp/relit --out out/traces   # about 25 min
 python3 tools/web/pack_traces.py
 npm run still && npm run test:look:update && npm run test:speed:update
 ```
