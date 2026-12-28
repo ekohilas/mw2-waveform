@@ -188,6 +188,15 @@ def one_way(q):
     return out
 
 
+def haze_controls(haze, r0, r1):
+    """finish.py's controls for one colour of the haze, or the closest ones where it was cut off at 0."""
+    c = curves.haze_controls(haze, r0, r1)
+    if c.shape != curves.HAZE_GRID:
+        U, V = curves.enlarge(curves.HAZE_GRID[0], len(haze))[r0:r1], curves.enlarge(curves.HAZE_GRID[1], haze.shape[1])
+        c = np.linalg.pinv(U, rcond=1e-3) @ haze[r0:r1].astype(float) @ np.linalg.pinv(V).T
+    return c
+
+
 class Detail(Finish):
     """self.strands holds the wisps and the new lines; smooth.py's lines are fixed light."""
 
@@ -198,9 +207,7 @@ class Detail(Finish):
         with torch.no_grad():
             self.lines = T.exposure(self.canvas(S.CLIP), T.pack(lines, self.dev), self.look_t)
         r0, r1 = curves.lit_rows(haze.max(2))
-        hz = np.stack([curves.haze_controls(haze[..., c], r0, r1) for c in range(3)])
-        if hz.shape[1:] != self.hz.shape:
-            sys.exit("the haze isn't one that finish.py made")
+        hz = np.stack([haze_controls(haze[..., c], r0, r1) for c in range(3)])
         self.haze0 = torch.tensor(np.maximum(hz, 1e-5).astype(np.float32))
         self.strength = torch.zeros(self.hz.shape, requires_grad=True)
         self.seen = torch.zeros(math.ceil(T.TH / 8), 1)
