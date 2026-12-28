@@ -158,12 +158,9 @@ void main() {
 }`;
 
 const CUBIC = `
-float cub(float x) {      // PyTorch bicubic, A = -0.75
-  const float A = -0.75;
-  x = abs(x);
-  if (x <= 1.0) return ((A + 2.0) * x - (A + 3.0)) * x * x + 1.0;
-  if (x < 2.0) return ((A * x - 5.0 * A) * x + 8.0 * A) * x - 4.0 * A;
-  return 0.0;
+vec4 cubic(float t) {     // weights of the cells at -1, 0, 1, 2 for a point t past cell 0: PyTorch bicubic, A = -0.75
+  float q = 1.0 - t;
+  return vec4(-0.75 * t * q * q, (1.25 * t - 2.25) * t * t + 1.0, (1.25 * q - 2.25) * q * q + 1.0, -0.75 * q * t * t);
 }`;
 
 // Haze upsampled along x only: W x (haze rows).
@@ -178,10 +175,11 @@ ${CUBIC}
 void main() {
   ivec2 hs = textureSize(uHaze, 0);
   float s = (gl_FragCoord.x + uX0) * float(hs.x) / uW - 0.5, f = floor(s);
+  vec4 w = cubic(s - f);
   vec3 acc = vec3(0.0);
-  for (int i = -1; i <= 2; i++) {
-    int xx = clamp(int(f) + i, 0, hs.x - 1);
-    acc += cub(s - f - float(i)) * texelFetch(uHaze, ivec2(xx, int(gl_FragCoord.y)), 0).rgb;
+  for (int i = 0; i < 4; i++) {
+    int xx = clamp(int(f) + i - 1, 0, hs.x - 1);
+    acc += w[i] * texelFetch(uHaze, ivec2(xx, int(gl_FragCoord.y)), 0).rgb;
   }
   o = vec4(acc, 0.0);
 }`;
@@ -212,11 +210,10 @@ ${CUBIC}
 vec3 haze(ivec2 pix) {
   int rows = textureSize(uHaze, 0).y;
   float s = (float(pix.y) + 0.5) * float(rows) / uOut.y - 0.5, f = floor(s);
-  vec3 acc = vec3(0.0);
-  for (int j = -1; j <= 2; j++) {
-    acc += cub(s - f - float(j)) * texelFetch(uHaze, ivec2(pix.x, clamp(int(f) + j, 0, rows - 1)), 0).rgb;
-  }
-  return max(acc, 0.0);
+  vec4 w = cubic(s - f);
+  ivec4 r = clamp(ivec4(-1, 0, 1, 2) + int(f), 0, rows - 1);
+  return max(w.x * texelFetch(uHaze, ivec2(pix.x, r.x), 0).rgb + w.y * texelFetch(uHaze, ivec2(pix.x, r.y), 0).rgb
+           + w.z * texelFetch(uHaze, ivec2(pix.x, r.z), 0).rgb + w.w * texelFetch(uHaze, ivec2(pix.x, r.w), 0).rgb, 0.0);
 }
 vec3 up(sampler2D t, int d, ivec2 p) {   // bilinear upsample of a d-binned blur
   if (d == 1) return texelFetch(t, p, 0).rgb;
@@ -396,6 +393,26 @@ export class TraceRenderer {
       T.haze = null;
     }
     return T.haze || (T.haze = this._target(this.W, rows, this.gl.RGBA16F));
+  }
+
+  /** Mark in `m` the tiles where the haze alone is bright enough to show. */
+  _hazeTiles({ haze, hazeW, hazeH, hazeRows, look }, m) {
+    const nc = this.cols, nr = this.rows, tl = this.tile, cw = TW * this.s / hazeW, ch = this.H / hazeH;
+    const [h0, h1] = look.offset >= 0 && hazeRows || [0, hazeH];
+    // Below this light a pixel rounds to black. The bicubic can pass its brightest cell by 1.5 x 1.5 at most.
+    const black = look.offset >= 0 ? (-Math.log(1 - look.offset)) ** (1 / (look.contrast ?? 1)) / 2.25 : -1;
+    for (let r = h0; r < h1; r++) {              // a cell reaches 2 cells each way, and one of slack
+      const top = Math.max(0, Math.floor((this.pad + (r - 3) * ch) / tl)), end = Math.min(nr, Math.ceil((this.pad + (r + 4) * ch) / tl));
+      for (let c = 0; c < hazeW; c++) {
+        const i = 4 * (r * hazeW + c);
+        if (haze[i] <= black && haze[i + 1] <= black && haze[i + 2] <= black) continue;
+        let e = c + 1;                           // a run of bright cells
+        while (e < hazeW && Math.max(haze[4 * (r * hazeW + e)], haze[4 * (r * hazeW + e) + 1], haze[4 * (r * hazeW + e) + 2]) > black) e++;
+        const x0 = Math.max(0, Math.floor((this.pad - this.x0 + (c - 3) * cw) / tl)), x1 = Math.min(nc, Math.ceil((this.pad - this.x0 + (e + 3) * cw) / tl));
+        if (x0 < x1) for (let q = top; q < end; q++) m.fill(1, q * nc + x0, q * nc + x1);
+        c = e;
+      }
+    }
   }
 
   /** Buffer of the padded canvas in d x d bins, kept for later frames. */
@@ -659,11 +676,7 @@ export class TraceRenderer {
     for (let i = 0; i < lit.length; i++) lit[i] |= lineV[i];
     // the other tiles need drawing where the wide glow or the haze reaches; the rest is black
     const dim = dilate(wideAll, nc, nr, Math.ceil(D / tl), Math.ceil(D / tl));
-    const [h0, h1] = look.offset >= 0 && fr.hazeRows || [0, fr.hazeH], cell = this.H / fr.hazeH;
-    if (h1 > h0) {                               // bicubic: 2 more rows on each side, and one of slack
-      const top = Math.floor((this.pad + (h0 - 3) * cell) / tl), end = Math.ceil((this.pad + (h1 + 3) * cell) / tl);
-      dim.fill(1, Math.max(0, top) * nc, Math.min(nr, end) * nc);
-    }
+    this._hazeTiles(fr, dim);
     for (let i = 0; i < lit.length; i++) dim[i] &= 1 - lit[i];
     for (const isLit of [0, 1]) {
       const { p, u } = this.progCompose[isLit];
