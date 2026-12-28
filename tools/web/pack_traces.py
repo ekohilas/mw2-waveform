@@ -42,7 +42,9 @@ import json
 import multiprocessing
 import os
 import struct
+import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import curves  # noqa: E402  (before numpy: sets its thread count)
@@ -80,14 +82,6 @@ def points(c, m, skip, count):
     return (B @ c)[skip:skip + count]
 
 
-def fold(v, order):
-    """Differences of the given order, with small numbers of either sign made small."""
-    for _ in range(order):
-        v = np.diff(v, prepend=0)
-    v = (v + 32768) % 65536 - 32768
-    return np.where(v < 0, -2 * v - 1, 2 * v).astype("<u2")
-
-
 def encode(fr):
     """(index entry, blob, largest error of each kind) of one drawing."""
     v = np.stack([fr[k] for k in "xybu"], 1).astype(float)
@@ -98,7 +92,7 @@ def encode(fr):
         c, m, skip = curves.strand_curve(part)
         q, back = quantise(c)
         got = points(back, m, skip, l)
-        if (np.abs(got - part).max(0) > [LIMITS[k] for k in "xybu"]).any():
+        if (np.abs(got - part).max(0) > [LIMITS[k] for k in "xybu"]).any() or (np.diff(q[:, 0]) < 0).any():
             m, skip = l, 0
             q, got = quantise(part)
         table.append((l, len(q), m, skip))
@@ -115,12 +109,9 @@ def encode(fr):
     haze = np.zeros((3, H, W))
     haze[:, r0:r1] = np.maximum(curves.enlarge(grid.shape[1], H) @ (qh / HAZE_SCALE) @ curves.enlarge(grid.shape[2], W).T, 0)[:, r0:r1]
     qt = np.round(fr["tint"] * TINT_STEPS).astype(np.int8)
-    words = [np.concatenate([fold(q[:, k], order) for q in qs] or [np.zeros(0, "<u2")]) for k, order in ((0, 1), (1, 2), (2, 2))]
-    u = np.concatenate([q[:, 3] for q in qs] or [np.zeros(0)]).astype(np.uint8)
-    halves = [np.frombuffer(w.tobytes(), np.uint8).reshape(-1, 2) for w in (*words, qh.ravel())]
-    x, y, b, h = halves
-    blob = b"".join([np.array(table, "<u2").reshape(-1, 4).T.tobytes(), x[:, 0].tobytes(), y[:, 0].tobytes(), b[:, 0].tobytes(), u.tobytes(),
-                     h[:, 0].tobytes(), qt.tobytes(), x[:, 1].tobytes(), y[:, 1].tobytes(), b[:, 1].tobytes(), h[:, 1].tobytes()])
+    q = np.concatenate(qs) if qs else np.zeros((0, 4), int)
+    blob = b"".join([np.array(table, "<u2").reshape(-1, 4).T.tobytes(), q[:, :3].T.astype("<u2").tobytes(), q[:, 3].astype(np.uint8).tobytes(),
+                     qh.tobytes(), qt.tobytes()])
     err = np.abs(np.concatenate(out) - v).max(0) if out else np.zeros(4)
     err = {**dict(zip("xybu", err)), "haze": np.abs(haze - fr["haze"]).max(), "tint": np.abs(qt / TINT_STEPS - fr["tint"]).max()}
     entry = {"c": fr["c"], "n_strands": len(table), "size": len(blob), "haze": list(grid.shape[1:]), "haze_rows": [r0, r1],
@@ -173,6 +164,7 @@ def main():
     ap.add_argument("--traces", default=os.path.join(ROOT, "out", "traces"))
     ap.add_argument("--out", help="default web/data/traces.bin (or traces_f32.bin)")
     ap.add_argument("--float32", action="store_true", help="store every vertex as float32 (no rounding)")
+    ap.add_argument("--plain", help="also keep what squeeze.mjs gets, in this file")
     ap.add_argument("--jobs", type=int, default=os.cpu_count(), help="drawings worked on at the same time")
     args = ap.parse_args()
     out = args.out or os.path.join(ROOT, "web", "data", "traces_f32.bin" if args.float32 else "traces.bin")
@@ -188,9 +180,13 @@ def main():
     js = json.dumps({"version": version, **meta}, separators=(",", ":")).encode()
     js += b" " * (-(12 + len(js)) % 4)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    with open(out, "wb") as f:
-        f.write(b"MW2T" + struct.pack("<II", version, len(js)) + js + body)
-    print(f"{out}: {len(drawings)} drawings, {sum(len(d['x']) for d in drawings)} vertices, {os.path.getsize(out) / 1e6:.1f} MB")
+    with tempfile.TemporaryDirectory() as tmp:
+        plain = out if args.float32 else args.plain or os.path.join(tmp, "plain.bin")
+        with open(plain, "wb") as f:
+            f.write(b"MW2T" + struct.pack("<II", version, len(js)) + js + body)
+        print(f"{len(drawings)} drawings, {sum(len(d['x']) for d in drawings)} vertices, {os.path.getsize(plain) / 1e6:.1f} MB", flush=True)
+        if not args.float32:
+            subprocess.run(["node", "--no-warnings", os.path.join(ROOT, "tools", "web", "squeeze.mjs"), plain, out], check=True)
 
 
 if __name__ == "__main__":
