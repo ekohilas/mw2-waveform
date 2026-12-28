@@ -50,7 +50,7 @@ export function tapRadius(S) {
  * is cut where the taps drop below `eps`, and the rest rescaled to unit sum:
  * without that, lines come out up to ~0.6 % darker.
  */
-export const TAIL_EPS = 3e-4;
+export const TAIL_EPS = 1e-3;
 const MAX_R = 96;
 const cache = new Map();
 export function kernelTaps(S, N, eps = TAIL_EPS) {

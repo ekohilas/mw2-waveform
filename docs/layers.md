@@ -133,9 +133,9 @@ It shows the rules at work, but it is not a better copy or a smaller download:
 
 | | traced | with formulas |
 |---|---|---|
-| likeness to the clip, average | 0.9707 | 0.9689 |
-| worst drawing (output frame 353, in the ring) | 0.9735 | 0.9369 |
-| download with gzip | 5.84 MB | 5.91 MB |
+| likeness to the clip, average | 0.9710 | 0.9691 |
+| worst drawing (output frame 353, in the ring) | 0.9727 | 0.9372 |
+| download with gzip | 6.05 MB | 6.12 MB |
 
 The ring costs most of the likeness: the clip's lower spikes have a second, ragged stroke
 inside them, and each spike's height wobbles. The formula has neither. The download

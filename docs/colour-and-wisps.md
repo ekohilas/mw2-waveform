@@ -41,17 +41,17 @@ passes. The bare-strands stage of the story page fades the tint in with the ligh
 
 | | before | now | clip |
 |---|---|---|---|
-| difference from the clip, share of its light | 18.3 % | 15.9 % | 0 |
-| colour error of the lit parts (red and blue relative to green) | 0.081 | 0.063 | 0 |
-| white pixels per drawing (all channels over 235) | 207 | 341 | 398 |
+| difference from the clip, share of its light | 18.2 % | 15.9 % | 0 |
+| colour error of the lit parts (red and blue relative to green) | 0.080 | 0.063 | 0 |
+| white pixels per drawing (all channels over 235) | 213 | 341 | 398 |
 
-* **Likeness test** (960×540, all drawings): 0.9707 on average. The accepted score
+* **Likeness test** (960×540, all drawings): 0.9710 on average. The accepted score
   was 0.9624; that gain includes the sharper lines.
-* **Motion**, 16 drawings in a row: from one to the next the picture changes by 3.34
-  levels on average, 3.49 in the clip, and the two changes correlate at 0.966 (before:
-  0.959). In the faint parts, 0.79 (before: 0.76). So the wisps don't add flicker.
-* **Per drawing:** 32 lines and 68 wisps on average.
-* **Download:** 5.9 MB with gzip, 4.1 MB with the lines alone. Wisps are most of that.
+* **Motion**, 16 drawings in a row: from one to the next the picture changes by 3.35
+  levels on average, 3.49 in the clip, and the two changes correlate at 0.967 (before:
+  0.960). In the faint parts, 0.79 (before: 0.76). So the wisps don't add flicker.
+* **Per drawing:** 33 lines and 67 wisps on average.
+* **Download:** 6.1 MB with gzip, 4.3 MB with the lines alone. Wisps are most of that.
 
 ## What it still gets wrong
 
@@ -62,7 +62,7 @@ passes. The bare-strands stage of the story page fades the tint in with the ligh
 ## Reproduce
 
 ```
-.venv/bin/python -m tools.trace.smooth --all --jobs 4 --out /tmp/lines            # about 3 h on 4 CPU cores
+.venv/bin/python -m tools.trace.smooth --all --jobs 4 --out /tmp/lines            # about 4 h on 4 CPU cores
 .venv/bin/python -m tools.trace.finish --all --jobs 4 --traces /tmp/lines --out out/traces   # about 1 h 40 min
 python3 tools/web/pack_traces.py
 npm run still && npm run test:look:update && npm run test:speed:update
