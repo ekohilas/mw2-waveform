@@ -75,7 +75,7 @@ compare only within this table):
 
 ## What it still gets wrong
 
-* The hatched nets of parallel lines are only hinted at: single wisps, not the pattern.
+* The hatched nets of parallel lines were only hinted at. `detail.py` now draws them (`docs/fine-lines.md`).
 * Where a mint and a yellow line cross, both take the same colour for about 2 px.
 * Every drawing is still fitted on its own.
 
@@ -84,7 +84,8 @@ compare only within this table):
 ```
 .venv/bin/python -m tools.trace.smooth --all --jobs 4 --out /tmp/lines            # about 4 h on 4 CPU cores
 .venv/bin/python -m tools.trace.finish --all --jobs 4 --traces /tmp/lines --out /tmp/finished   # about 1 h 40 min
-.venv/bin/python -m tools.trace.recolour --all --jobs 4 --traces /tmp/finished --out out/traces   # about 15 min
+.venv/bin/python -m tools.trace.detail --all --jobs 4 --traces /tmp/finished --out /tmp/detailed   # about 1 h, see fine-lines.md
+.venv/bin/python -m tools.trace.recolour --all --jobs 4 --traces /tmp/detailed --out out/traces   # about 15 min
 python3 tools/web/pack_traces.py
 npm run still && npm run test:look:update && npm run test:speed:update
 ```
