@@ -17,12 +17,13 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 <link rel="modulepreload" href="webgl2/tiles.js">
 <link rel="modulepreload" href="stages.js">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<!-- As media="print" until it has arrived, so that the text and the waveform don't wait for it. -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500&family=Saira+Condensed:wght@600&display=swap" media="print" onload="this.media='all'">
+<!-- Science Gothic is a free revival of Bank Gothic, the typeface of the Modern Warfare 2 logo. Share stands in for ITC Conduit, the one in its menus.
+     As media="print" until it has arrived, so that the text and the waveform don't wait for it. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Science+Gothic:wdth,wght@125,600&family=Share&display=swap" media="print" onload="this.media='all'">
 <style>
   :root { color-scheme: dark; --ink: #eef6e6; --soft: #c3d1b8; --lit: #a6f25a; --gutter: max(5vw, 16px); }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #000; color: var(--ink); font: 400 19px/1.6 Saira, system-ui, sans-serif; overflow-x: clip; }
+  body { margin: 0; background: #000; color: var(--ink); font: 400 20px/1.55 Share, system-ui, sans-serif; overflow-x: clip; }
   /* The canvas stays put behind the page. Its opacity over black is the dimming. */
   #stage { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; overflow: hidden; }
   /* The whole 16:9 picture, large enough to cover the screen. The script zooms it. */
@@ -33,23 +34,25 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   .drawn #picture canvas { visibility: visible; }
   .drawn #picture img { display: none; }
   main { position: relative; }
-  h1, h2, .figure { font-family: "Saira Condensed", Saira, sans-serif; font-weight: 600; line-height: 1.05; margin: 0; text-wrap: balance; }
-  h1 { font-size: clamp(38px, 5.4vw, 64px); }
-  h2 { font-size: clamp(32px, 3.8vw, 46px); }
+  /* Until Science Gothic arrives: Arial about as wide, so that few lines break differently afterwards. */
+  @font-face { font-family: "Wide Arial"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); font-weight: 600; size-adjust: 142%; }
+  h1, h2, .figure { font-family: "Science Gothic", "Wide Arial", sans-serif; font-weight: 600; font-stretch: 125%; line-height: 1.15; margin: 0; text-transform: uppercase; text-wrap: balance; }
+  h1 { font-size: clamp(26px, 4.2vw, 54px); }
+  h2 { font-size: clamp(24px, 2.8vw, 34px); }
   p { margin: 16px 0 0; }
   a { color: var(--lit); }
   :focus-visible { outline: 2px solid var(--lit); outline-offset: 3px; }
   header, footer { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--gutter) 48px; }
   header p { margin-top: 8px; color: var(--soft); }
   section { max-width: calc(680px + 2 * var(--gutter)); margin: 0 auto; padding: 32vh var(--gutter); }
-  .behind { color: var(--soft); font-size: 16px; margin-top: 28px; }
+  .behind { color: var(--soft); font-size: 17px; margin-top: 28px; }
   .still .behind { display: none; }
-  .figure { font-size: clamp(56px, 9vw, 104px); color: var(--lit); margin-top: 28px; }
-  .figure + p { margin-top: 4px; color: var(--soft); font-size: 17px; }
+  .figure { font-size: clamp(44px, 7.5vw, 88px); color: var(--lit); margin-top: 28px; }
+  .figure + p { margin-top: 4px; color: var(--soft); font-size: 18px; }
   footer { padding-top: 60vh; }
   footer p { max-width: 640px; }
-  footer small { font-size: 14px; color: var(--soft); max-width: 640px; margin-top: 20px; padding-right: 96px; }
-  #play { position: fixed; right: var(--gutter); bottom: 20px; min-height: 44px; padding: 0 16px; font: 500 16px/1 Saira, system-ui, sans-serif;
+  footer small { font-size: 15px; color: var(--soft); max-width: 640px; margin-top: 20px; padding-right: 96px; }
+  #play { position: fixed; right: var(--gutter); bottom: 20px; min-height: 44px; padding: 0 16px; font: 400 17px/1 Share, system-ui, sans-serif;
           color: var(--ink); background: #0b120a; border: 1px solid #2b3d24; border-radius: 4px; cursor: pointer; }
   #play[hidden] { display: none; }
 </style>
