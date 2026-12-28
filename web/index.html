@@ -63,12 +63,10 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   .figure[data-text]::after { color: #fff; text-shadow: 0 0 .05em #fff, 0 0 .14em #ffffff80; }
   section:nth-of-type(2n) .figure { --mesh: 40%; }
   section:nth-of-type(3n) .figure { --mesh: 85%; }
-  /* Headings sweep in from the right, overexposed, and cool down. Numbers appear in solid white, which gives way to the mesh. */
+  /* Headings appear overexposed and cool down. Numbers appear in solid white, which gives way to the mesh. */
   .waiting { opacity: 0; }   /* not visibility, which would hide them from screen readers too */
-  h2.arrive { animation: sweep .3s ease-out; }
   .arrive::after { animation: cool 1.5s ease-out; }
   .figure.arrive::after { animation: settle .85s linear; }
-  @keyframes sweep { from { clip-path: inset(-1em -2em -1em 100%); } to { clip-path: inset(-1em -2em); } }
   @keyframes cool { 0%, 20% { opacity: 1; } }
   @keyframes settle { 0%, 40% { opacity: 1; } }
   @media (forced-colors: active) { .figure { color: CanvasText; background: none; } [data-text]::before, [data-text]::after { content: none; } }
