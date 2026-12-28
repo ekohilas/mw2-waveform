@@ -16,6 +16,7 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 <link rel="modulepreload" href="webgl2/strands.js">
 <link rel="modulepreload" href="webgl2/tiles.js">
 <link rel="modulepreload" href="stages.js">
+<link rel="modulepreload" href="loading.js">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Science Gothic is a free revival of Bank Gothic, the typeface of the Modern Warfare 2 logo. Share stands in for ITC Conduit, the one in its menus.
      As media="print" until it has arrived, so that the text and the waveform don't wait for it. -->
@@ -55,7 +56,11 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   #play { position: fixed; right: var(--gutter); bottom: 20px; min-height: 44px; padding: 0 16px; font: 400 17px/1 Share, system-ui, sans-serif;
           color: var(--ink); background: #0b120a; border: 1px solid #2b3d24; border-radius: 4px; cursor: pointer; }
   #play[hidden] { display: none; }
+  #loading { position: fixed; right: var(--gutter); top: 20px; margin: 0; padding: 8px 12px; font: 500 16px/1 Saira, system-ui, sans-serif;
+             font-variant-numeric: tabular-nums; color: var(--ink); background: #0b120a; border: 0; border-radius: 4px; }
+  .still #loading { display: none; }
 </style>
+<noscript><style>#loading { display: none; }</style></noscript>
 </head>
 <body>
 <!-- poster.jpg is the first frame of the animation: npm run still -->
@@ -112,11 +117,13 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
     <small>Unofficial fan project, not affiliated with or endorsed by Activision or Infinity Ward. Modern Warfare is a trademark of Activision.</small>
   </footer>
 </main>
+<p id="loading">Loading 0%</p>
 <button id="play" hidden>Pause</button>
 <script type="module">
 import { loadPack, decodeFrame, contentIndex } from './webgl2/pack.js';
 import { TraceRenderer } from './webgl2/renderer.js';
 import { stageFrame, cropFrame } from './stages.js';
+import { addItem, updateItem, percent, changes } from './loading.js';
 
 const FPS = 60000 / 1001, LAST = 539;
 const FIRST = 30;                                // frames to download before playing starts: then it arrives faster than it plays, from 3 Mbit/s on
@@ -147,6 +154,14 @@ const cover = () => Math.max(innerWidth / 960, stage.clientHeight / 540);
 /** The opening screen shows the picture's whole width on a phone held upright. */
 const zoomOf = (look) => (look.fit && innerWidth < innerHeight ? innerWidth / 960 / cover() : look.zoom);
 let redraw = () => {};
+
+const loading = $('loading');
+changes.addEventListener('change', () => {
+  const text = `Loading ${percent()}%`;
+  if (loading.textContent !== text) loading.textContent = text;
+  loading.hidden = percent() === 100;
+});
+const traces = addItem('Waveform lines');
 
 /** Place the view between the two screens around the middle of the window. */
 function onScroll() {
@@ -343,15 +358,21 @@ async function start() {
   }
   canvas.addEventListener('webglcontextlost', onLost, { once: true });
 
-  pack = await loadPack(window.tracesResponse, (p) => { pack = p; if (!shown) show(); });
+  pack = await loadPack(window.tracesResponse, (p) => {
+    pack = p;
+    updateItem(traces, { state: 'loading', loaded: Math.round(p.progress * p.size), total: p.size });
+    if (!shown) show();
+  });
   button.hidden = false;
   setPlaying(playing);
   await pack.whole;
+  updateItem(traces, { state: 'done' });
 }
 
 // Without WebGL2 or the traces, the story still reads over a still picture.
 function showStill(e) {
   console.error(e);
+  updateItem(traces, { state: 'failed' });
   document.body.classList.remove('drawn');
   document.body.classList.add('still');
   button.hidden = true;
