@@ -6,7 +6,7 @@ brown runs into the side of a white line and a bundle changes colour in patches.
 This last step keeps all lines and wisps, and fits again
 
 * the tint, on cells of CELL px;
-* the haze's red and blue, on the same controls as before.
+* the haze in its three colours, on the same controls as before.
 
 It takes the traces of finish.py, or its own, so it can run again after the lines
 changed. As no line moves, their light is drawn once per drawing, which makes a
@@ -42,6 +42,8 @@ CELL = 2            # trace px per cell of the tint: the clip stores its colours
 STEPS = 4           # levels saved per factor of two
 ITERS = 60
 HUE = 12.0          # weight of the hue, against 4 for the difference in light
+FORM = 1.0          # weight of the structure of the brightness (SSIM), or faint glow gets lost for the sake of the hue
+LAYOUT = 4.0        # weight of the average colour of S.LOW px cells
 SMOOTH, SMALL = 0.8, 0.15       # prices of a jump between cells, and of any tint at all. At 0.3, specks of the
                                # clip's compression showed as pink and orange spots in 4K
 
@@ -93,7 +95,8 @@ def recolour(bgr, strands, haze, tint, look, iters=ITERS):
     with torch.no_grad():
         E = T.exposure(cv, T.pack(strands, "cpu"), lt)[:, crop]
     ref = torch.tensor(rgb[crop].copy()).permute(2, 0, 1).float()
-    lit = cv2.dilate((rgb[crop].max(2) > 8).astype(np.uint8), np.ones((9, 9))).sum()
+    lit = torch.tensor(cv2.dilate((rgb[crop].max(2) > 8).astype(np.uint8), np.ones((9, 9))))
+    ref_y, ref_low = M.luma(ref), F.avg_pool2d(ref, S.LOW)
 
     H, W = math.ceil(T.TH / CELL), T.TW // CELL
     t = F.interpolate(torch.tensor(tint.transpose(2, 0, 1))[None], size=(H, W), mode="bilinear", align_corners=False)[0].requires_grad_(True)
@@ -120,12 +123,13 @@ def recolour(bgr, strands, haze, tint, look, iters=ITERS):
         o = small(out)                                               # hue: red and blue compared with green, however bright
         for c in (0, 2):
             L = L + ((o[c] * ref_s[1] - ref_s[c] * o[1]).abs() * weight).sum()
+        L = L + FORM * ((1 - M.ssim_map(ref_y, M.luma(out))) * lit).sum()
+        L = L + LAYOUT * S.LOW ** 2 * (F.avg_pool2d(out, S.LOW) - ref_low).abs().sum() / 255
         L = L + SMOOTH * jumps(t) + SMALL * t.abs().sum()
         hz = F.softplus(p)
-        L = L / float(lit) + 1e-4 * jumps(hz) + 2e-5 * hz.sum()
+        L = L / float(lit.sum()) + 1e-4 * jumps(hz) + 2e-5 * hz.sum()
         opt.zero_grad()
         L.backward()
-        p.grad[1] = 0                                                # the haze's green is its brightness: finish.py's fits better
         opt.step()
         sch.step()
         with torch.no_grad():

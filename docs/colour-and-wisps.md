@@ -30,6 +30,12 @@ The fit compares with the 1280×720 clip after softening the drawing like the cl
 as `smooth.py` does. Zig-zags can't come back: the old lines don't move, and
 a wisp has only one control point per 20 px.
 
+`recolour.py` keeps the lines and the wisps, and fits the haze again and the tint on 2 px cells. On 4 px cells, neighbouring lines of different colours shared a cell: brown
+ran into the sides of white lines, and bundles changed colour in patches. It compares hue as well
+as light, on 2×2 clip px, because the clip has one colour for each of those. A price on every jump
+between cells (`SMOOTH`) keeps the clip's compression out: at 0.3 the numbers were better, but
+4K showed it as pink and orange specks.
+
 ## In the player
 
 Compose reads the tint from a 480×270 texture that the sampler enlarges, one
@@ -38,7 +44,7 @@ passes. The bare-strands stage of the story page fades the tint in with the ligh
 
 ## Results
 
-"Before" is `smooth.py` alone, at 1280×720 with the clip's softness, every third drawing:
+These are for `finish.py`; `recolour.py` comes below. "Before" is `smooth.py` alone, at 1280×720 with the clip's softness, every third drawing:
 
 | | before | now | clip |
 |---|---|---|---|
@@ -46,7 +52,19 @@ passes. The bare-strands stage of the story page fades the tint in with the ligh
 | colour error of the lit parts (red and blue relative to green) | 0.080 | 0.063 | 0 |
 | white pixels per drawing (all channels over 235) | 213 | 341 | 398 |
 
-* **Likeness test** (960×540, all drawings): 0.9710 on average. The accepted score
+And what `recolour.py` adds, all drawings (measured with a slightly different script, so
+compare only within this table):
+
+| | finish.py | with recolour.py | clip |
+|---|---|---|---|
+| difference from the clip, share of its light | 15.3 % | 14.3 % | 0 |
+| colour error of the lit parts | 0.091 | 0.075 | 0 |
+| white pixels per drawing | 359 | 409 | 426 |
+| structure of the brightness (SSIM of the lit parts) | 0.9197 | 0.9205 | 1 |
+| change from one drawing to the next | 2.58 | 2.61 | 2.72 |
+| download | 3.7 MB | 4.5 MB | |
+
+* **Likeness test** (960×540, all drawings): 0.9741 on average, 0.9710 before `recolour.py`. The accepted score
   was 0.9624; that gain includes the sharper lines.
 * **Motion**, 16 drawings in a row: from one to the next the picture changes by 3.35
   levels on average, 3.49 in the clip, and the two changes correlate at 0.967 (before:
@@ -58,7 +76,7 @@ passes. The bare-strands stage of the story page fades the tint in with the ligh
 ## What it still gets wrong
 
 * The hatched nets of parallel lines are only hinted at: single wisps, not the pattern.
-* Where a mint and a yellow line cross, both take the same colour for about 4 px.
+* Where a mint and a yellow line cross, both take the same colour for about 2 px.
 * Every drawing is still fitted on its own.
 
 ## Reproduce
