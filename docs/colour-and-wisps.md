@@ -30,7 +30,9 @@ The fit compares with the 1280×720 clip after softening the drawing like the cl
 as `smooth.py` does. Zig-zags can't come back: the old lines don't move, and
 a wisp has only one control point per 20 px.
 
-`recolour.py` keeps the lines and the wisps, and fits the haze again and the tint on 2 px cells. On 4 px cells, neighbouring lines of different colours shared a cell: brown
+`recolour.py` keeps the lines and the wisps, and fits the haze again and the tint on 2 px cells.
+It also makes lines brighter or dimmer, on 12 px cells: a tint can't take green away, so the
+cloud's pale side at 7.7 s stayed green without that. On 4 px cells, neighbouring lines of different colours shared a cell: brown
 ran into the sides of white lines, and bundles changed colour in patches. It compares hue as well
 as light, on 2×2 clip px, because the clip has one colour for each of those. A price on every jump
 between cells (`SMOOTH`) keeps the clip's compression out: at 0.3 the numbers were better, but
@@ -84,7 +86,7 @@ compare only within this table):
 ```
 .venv/bin/python -m tools.trace.smooth --all --jobs 4 --out /tmp/lines            # about 4 h on 4 CPU cores
 .venv/bin/python -m tools.trace.finish --all --jobs 4 --traces /tmp/lines --out /tmp/finished   # about 1 h 40 min
-.venv/bin/python -m tools.trace.recolour --all --jobs 4 --traces /tmp/finished --out out/traces   # about 15 min
+.venv/bin/python -m tools.trace.recolour --all --jobs 4 --traces /tmp/finished --out out/traces   # about 25 min
 python3 tools/web/pack_traces.py
 npm run still && npm run test:look:update && npm run test:speed:update
 ```
