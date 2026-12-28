@@ -28,7 +28,9 @@ picture, at most in 1080p, and zooms in as the reader scrolls. From there only t
 slice on screen is drawn (`setScale(s, width)`), which leaves room for 4K:
 1440×2160 instead of 3840×2160. While the traces load, and without WebGL2, the page
 shows `web/poster.jpg`, the first frame. `npm run still` writes it again; do that
-when the traces or the renderer change. `web/stages.js` changes the
+when the traces or the renderer change. The headings and big numbers are lit like
+the logo and the date at the end of the trailer. The numbers' mesh of lines,
+`web/mesh.webp`, is drawn by `npm run mesh`, not cut from the footage. `web/stages.js` changes the
 decoded frame to show a stage of the re-creation (bare strands, light);
 the `data-` attributes on the page's sections say which stage each one shows. It
 also drops the strand parts that are off screen or black: a phone held upright

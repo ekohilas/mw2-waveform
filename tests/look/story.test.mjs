@@ -81,6 +81,30 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
   await page.close();
 });
 
+test('headings and numbers stay hidden until they are on screen, then arrive, also after a jump', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.goto(`${site.url}/web/index.html`);
+  const waiting = () => page.evaluate(() => document.querySelectorAll('.waiting').length);
+  await page.waitForFunction(() => document.querySelector('h1.arrive'));
+  assert.equal(await waiting(), await page.evaluate(() => document.querySelectorAll('h2, .figure').length), 'all below the opening screen wait');
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await page.waitForFunction(() => document.querySelector('footer h2.arrive:not(.waiting)'));
+  for (const i of [5, 1]) {                      // back up: these were jumped over
+    await page.evaluate((n) => document.querySelector(`section:nth-of-type(${n})`).scrollIntoView({ block: 'center' }), i);
+    await page.waitForFunction((n) => document.querySelectorAll(`section:nth-of-type(${n}) .arrive:not(.waiting)`).length === 2, i);
+  }
+  assert.equal(await page.evaluate(() => innerWidth), 390, 'the light on the headings does not widen the page');
+  await page.close();
+});
+
+test('with reduced motion, headings and numbers are there from the start', async () => {
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  await page.goto(`${site.url}/web/index.html`);
+  await page.waitForFunction(() => document.querySelector('footer h2[data-text]'));
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.waiting, .arrive').length), 0);
+  await page.close();
+});
+
 test('the loading text shows the share of the traces that has arrived, and a tap what is loading, then goes away', async () => {
   const traces = fs.readFileSync(path.join(ROOT, 'web/data/traces.bin'));
   const half = Math.ceil(traces.length / 2);

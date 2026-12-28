@@ -20,7 +20,9 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Science Gothic is a free revival of Bank Gothic, the typeface of the Modern Warfare 2 logo. Share stands in for ITC Conduit, the one in its menus.
      As media="print" until it has arrived, so that the text and the waveform don't wait for it. -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Science+Gothic:wdth,wght@125,600&family=Share&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Science+Gothic:wdth,wght@140,500&family=Share&display=swap" media="print" onload="this.media='all'">
+<!-- The numbers' style on its own: asking for both at once gets a file three times the size of the two. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Science+Gothic:wdth,wght@125,600&text=0123456789.,&display=swap" media="print" onload="this.media='all'">
 <style>
   :root { color-scheme: dark; --ink: #eef6e6; --soft: #c3d1b8; --lit: #a6f25a; --gutter: max(5vw, 16px); }
   /* Colours from the game's own menus and scripts. --note and --note-glow are the lines that open a mission. */
@@ -36,12 +38,40 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   #picture canvas { visibility: hidden; }
   .drawn #picture canvas { visibility: visible; }
   .drawn #picture img { display: none; }
-  main { position: relative; }
+  main { position: relative; overflow-x: clip; }   /* or the light on the headings widens the page on a phone */
   /* Until Science Gothic arrives: Arial about as wide, so that few lines break differently afterwards. */
-  @font-face { font-family: "Wide Arial"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); font-weight: 600; size-adjust: 142%; }
-  h1, h2, .figure { font-family: "Science Gothic", "Wide Arial", sans-serif; font-weight: 600; font-stretch: 125%; line-height: 1.15; margin: 0; text-transform: uppercase; text-wrap: balance; }
-  h1 { font-size: clamp(26px, 4.2vw, 54px); }
-  h2 { font-size: clamp(24px, 2.8vw, 34px); }
+  @font-face { font-family: "Wide Arial"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); font-weight: 500; size-adjust: 157%; }
+  @font-face { font-family: "Wide Arial"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); font-weight: 600; size-adjust: 166%; }
+  h1, h2, .figure { position: relative; font-family: "Science Gothic", "Wide Arial", sans-serif; line-height: 1.15; margin: 0; }
+  /* Headings: the trailer's logo, white with a tight green glow. */
+  h1, h2 { --scan: 4px; font-weight: 500; font-stretch: 140%; letter-spacing: .07em; text-transform: uppercase; text-wrap: balance;
+           color: #fff; text-shadow: 0 0 .08em #8ce870, 0 0 .18em #5fd63c, 0 0 .36em #3cb023; }
+  h1 { font-size: clamp(24px, 4vw, 52px); }
+  h2 { font-size: clamp(22px, 2.6vw, 32px); }
+  @media (min-width: 1000px) { h1 { --scan: 6px; } }
+  /* Copies of the text, which the script puts in data-text: ::before is the light behind it, ::after the flash it arrives in. */
+  [data-text]::before, [data-text]::after { content: attr(data-text); content: attr(data-text) / ""; position: absolute; inset: 0; color: transparent; pointer-events: none; }
+  [data-text]::before { z-index: -1; }
+  [data-text]::after { opacity: 0; }
+  /* The streaks that trail off both ends of the logo: the text smeared sideways, seen through scan lines. */
+  :is(h1, h2)[data-text]::before { inset: -.35em -2em; padding: .35em 2em;
+    text-shadow: 0 0 .3em #6fc957, -.35em 0 .3em #5fae4a99, .35em 0 .3em #5fae4a99, -.8em 0 .35em #7f9f7566, .8em 0 .35em #7f9f7566, -1.3em 0 .4em #7f927a40, 1.3em 0 .4em #7f927a40;
+    -webkit-mask: repeating-linear-gradient(#000 0 calc(var(--scan) / 2), #0000 0 var(--scan)); mask: repeating-linear-gradient(#000 0 calc(var(--scan) / 2), #0000 0 var(--scan)); }
+  :is(h1, h2)[data-text]::after { color: #fff; text-shadow: 0 0 .08em #fff, 0 0 .16em #fff, 0 0 .3em #d8ffc4, 0 0 .5em #6fe03c, 0 0 .9em #3fae1c; }
+  /* Numbers: the trailer's date, filled with a mesh of lines (npm run mesh). */
+  .figure { font-size: clamp(44px, 7.5vw, 88px); font-weight: 600; font-stretch: 125%; letter-spacing: .06em; margin: 28px 0 -.1em; padding-bottom: .1em;   /* room for a comma */
+            width: fit-content; color: transparent; background: #84a848 url(mesh.webp) var(--mesh, 0) 0 / auto 100%; -webkit-background-clip: text; background-clip: text; }
+  .figure[data-text]::before { text-shadow: 0 0 .03em #58a52c, 0 0 .08em #3d8f1c, 0 0 .18em #1f5a0d; }
+  .figure[data-text]::after { color: #fff; text-shadow: 0 0 .05em #fff, 0 0 .14em #ffffff80; }
+  section:nth-of-type(2n) .figure { --mesh: 40%; }
+  section:nth-of-type(3n) .figure { --mesh: 85%; }
+  /* Headings appear overexposed and cool down. Numbers appear in solid white, which gives way to the mesh. */
+  .waiting { opacity: 0; }   /* not visibility, which would hide them from screen readers too */
+  .arrive::after { animation: cool 1.5s ease-out; }
+  .figure.arrive::after { animation: settle .85s linear; }
+  @keyframes cool { 0%, 20% { opacity: 1; } }
+  @keyframes settle { 0%, 40% { opacity: 1; } }
+  @media (forced-colors: active) { .figure { color: CanvasText; background: none; } [data-text]::before, [data-text]::after { content: none; } }
   p { margin: 16px 0 0; color: var(--game); }
   a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
   p a:is(:hover, :focus-visible) { background: var(--bar); box-shadow: 0 0 0 4px var(--bar), 0 0 0 6px var(--panel-lit); outline: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -51,10 +81,10 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   header p { margin-top: 8px; }
   @media (max-width: 480px) { header p { margin-bottom: 24px; } }      /* clear of the button */
   section { max-width: calc(680px + 2 * var(--gutter)); margin: 0 auto; padding: 32vh var(--gutter); }
+  section, header, footer { isolation: isolate; }   /* keeps ::before in front of the waveform */
   /* The line that divides the game's menus: it fades in from one side. */
   .behind { color: var(--game-dim); font-size: 17px; margin-top: 28px; padding-top: 14px; background: linear-gradient(90deg, rgb(255 255 255 / 0.65), transparent) top / 100% 1px no-repeat; }
   .still .behind { display: none; }
-  .figure { font-size: clamp(44px, 7.5vw, 88px); color: var(--lit); margin-top: 28px; }
   .figure + p { margin-top: 4px; font-size: 18px; }
   footer { padding-top: 60vh; }
   footer p { max-width: 640px; }
@@ -170,6 +200,25 @@ const screens = [...document.querySelectorAll('header, section, footer')].map((e
   return { el, look };
 });
 let view = { ...FINISHED };
+
+// The light on headings and numbers. Below the opening screen, each stays
+// hidden until it is on screen, and then arrives as in the trailer.
+const arrivals = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting, boundingClientRect } of entries) {
+    const passed = boundingClientRect.bottom < 0;   // scrolled past, or the page opened further down
+    if (!isIntersecting && !passed) continue;
+    target.classList.remove('waiting');
+    target.classList.toggle('arrive', !passed);
+    arrivals.unobserve(target);
+  }
+}, { rootMargin: '0px 0px -6% 0px' });
+for (const el of document.querySelectorAll('h1, h2, .figure')) {
+  el.dataset.text = el.textContent;
+  if (calm) continue;
+  if (el.tagName !== 'H1') el.classList.add('waiting');
+  arrivals.observe(el);
+}
+
 /** Screen px per px of the 960x540 picture when it covers the screen. */
 const cover = () => Math.max(innerWidth / 960, stage.clientHeight / 540);
 /** The opening screen shows the picture's whole width on a phone held upright. */
