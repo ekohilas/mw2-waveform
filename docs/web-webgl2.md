@@ -11,12 +11,12 @@ level when it reads the lossless pack.
 ```
 python3 -m http.server 8000                   # from the repo root
 # open http://localhost:8000/web/webgl2/
-python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (3.7 MB, needs numpy and node)
+python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (4.8 MB, needs numpy and node)
 python3 tools/web/pack_traces.py --float32    # optional pack of every vertex, no rounding -> web/data/traces_f32.bin (37 MB)
 ```
 
 `web/data/traces.bin` is committed, so there is no build step. Re-pack and
-commit it only when `out/traces/` changes: each version adds about 4 MB to
+commit it only when `out/traces/` changes: each version adds about 5 MB to
 the history. The rest of `web/data/` is gitignored.
 
 On a push to `main`, `.github/workflows/deploy.yaml` publishes the story page
@@ -76,9 +76,12 @@ The pack is made from the traces in three steps:
    can be without moving a pixel beside a single line by more than about 1.5 levels of 255.
    What rounding takes from the light or the width of a point goes to the next one, so that a
    line keeps its brightness. Without that, the likeness to the clip dropped by 0.0002.
+   Along a line a point may be further off than across it, so x is rounded more where the line is level.
 3. **`web/webgl2/codec.js` codes what is left**: an adaptive binary range coder. Each number is
    predicted from those before it, such as the distance to the next point from how far apart
-   the last ones were. The file has the same size with and without gzip.
+   the last ones were. Fine lines have predictions of their own, and most have 4 points, which
+   then needn't be said. The tint is predicted in two ways at once, weighed by how right
+   each has been. The file has the same size with and without gzip.
 
 In the browser, `codec.js` is also the worker that unpacks the file while it arrives. It
 keeps its state from one drawing to the next, so the drawings come in order.
@@ -95,16 +98,16 @@ connection with the traces and hold up the first picture.
 | **the same, rounded by visibility and coded** | **3.7 MB** |
 | the same with the finer tint (`recolour.py`) | 4.5 MB |
 | and with the fine lines (`docs/fine-lines.md`) | 5.3 MB |
+| **the same, with better predictions** | **4.8 MB** |
 
-Of the 3.7 MB, the curves take 3.24, the tint 0.35 and the haze 0.12.
+Of the 4.8 MB, the curves take 3.7, the tint 1.0 and the haze 0.1.
 
-- **Precision:** against drawings from the unrounded traces, a lit pixel is off by 0.25 of 255
-  levels on average (0.10 before), and by at most 6 (4 before), in 17 pictures at three
-  sizes. Compared with the pack before, no pixel of any of the 270 drawings moves by more than 5
-  levels at 1280×720. The likeness to the clip stays at 0.9710 (`docs/look-tests.md`).
+- **Precision:** against drawings from the unrounded traces, a lit pixel is off by 0.28 to 0.31 of
+  255 levels on average, and by at most 6, in 17 pictures at three sizes. With the fine
+  lines but the predictions before, it was 0.27 to 0.30, and at most 5.
 - **The haze is the sensitive part.** Steps of 4, 2 and 16 instead of 3, 1 and 10 for red, green
   and blue save 20 kB and cost about 0.0008 of likeness.
-- **Unpacking** takes 2.5 ms a drawing in Node, in the worker. In memory the drawings take about 12 MB.
+- **Unpacking** takes 7 ms a drawing in Node, in the worker: twice predicting the tint costs 1.3 of them. In memory the drawings take about 12 MB.
 - **Changing the data:** the sizes of the tint and haze grids are in the index, so a finer
   grid needs no change to the reader. `squeeze.mjs` reads every file back before it says it's done.
 
@@ -118,7 +121,8 @@ geometry and the FFT's wrap-around periods are the same as in Python.
 
 1. **Strand samples on the GPU.** Each content frame, the CPU computes the
    PCHIP tangents and the per-segment sample counts,
-   `n = ceil(1.3 · chord / 0.5 render px)`. That's O(vertices), 1–2 ms. It
+   `n = ceil(1.3 · chord / step)`. The step is 0.5 px at 960×540, as in Python, 0.71 at 1080p and
+   1 at 4K, where the narrowest line is wider than a pixel (`sampleStep`). That's O(vertices), 1–2 ms. It
    uploads them as vertex and segment tables. One `POINTS` draw issues a
    vertex per arc-length sample (up to 0.26 M). The vertex shader finds its
    segment from `gl_VertexID` through a coarse index (one entry per 64
@@ -153,8 +157,7 @@ geometry and the FFT's wrap-around periods are the same as in Python.
    Python rounds.
 
 **Only lit tiles are drawn (`tiles.js`).** Most of the frame is black. The CPU
-marks the 8-trace-px tiles each layer's segments touch, grows them by the
-kernel radius, and the soft and sharp passes draw just those, cut to the part
+marks the 8-trace-px tiles within the blur's reach of each layer's segments, and the soft and sharp passes draw just those, cut to the part
 of the padded canvas that reaches the picture. Skipped tiles stay at the
 cleared zero, which is what the blur would have produced. The wide glow's x
 pass skips rows without strands, and compose uses a shorter shader, without

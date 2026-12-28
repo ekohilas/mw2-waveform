@@ -40,6 +40,9 @@ All 270 drawings by the web player at 1280×720, with the same colour step on bo
 | points in the heaviest drawing at 4K | 418,000 | 500,000 | |
 | download | 4.6 MB | 5.3 MB | |
 
+Since then the player samples lines less often at 4K (255,000 points), and the download is 4.8 MB: see
+`docs/web-webgl2.md`.
+
 Every drawing got closer to the clip. The number of vertices is the same, because the
 fine lines have one every 4 px instead of every 2.
 
