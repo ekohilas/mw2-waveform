@@ -80,7 +80,7 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
   await page.close();
 });
 
-test('the loading text shows the share of the traces that has arrived', async () => {
+test('the loading text shows the share of the traces that has arrived, then goes away', async () => {
   const traces = fs.readFileSync(path.join(ROOT, 'web/data/traces.bin'));
   const half = Math.ceil(traces.length / 2);
   let finish;
@@ -103,7 +103,8 @@ test('the loading text shows the share of the traces that has arrived', async ()
     const box = await page.locator('#loading').boundingBox();
     assert.ok(box.y < 40 && box.x > 195 && box.x + box.width <= 390, `the text is at ${JSON.stringify(box)}, not in the top right`);
     finish();
-    await reads('Loading 100%');
+    await page.waitForSelector('#loading', { state: 'hidden' });
+    assert.equal(await page.locator('.still').count(), 0, 'the text went away because the page failed');
   } finally {
     await page.close();
     slow.closeAllConnections();

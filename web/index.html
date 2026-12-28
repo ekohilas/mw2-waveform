@@ -156,6 +156,7 @@ const loading = $('loading');
 changes.addEventListener('change', () => {
   const text = `Loading ${percent()}%`;
   if (loading.textContent !== text) loading.textContent = text;
+  loading.hidden = percent() === 100;
 });
 const traces = addItem('Waveform lines');
 
