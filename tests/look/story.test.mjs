@@ -260,10 +260,11 @@ test('the loading text shows the share of the traces and the clip that has arriv
 
     const list = page.locator('#items');
     assert.ok(!await list.isVisible(), 'the list is closed at first');
-    await page.touchscreen.tap(box.x + box.width / 2, box.y - 4);         // just above the text: the area to tap is larger
+    assert.ok(box.height >= 44, `the area to tap is ${box.height} px high`);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + 2);         // the edge counts too
     await list.waitFor();
     const size = (n) => (n / 1e6).toFixed(1), total = `${size(traces.length)} MB`;
-    assert.deepEqual(await list.locator('li').allInnerTexts().then((all) => all.map((t) => t.split(/\s*\n\s*/))),
+    assert.deepEqual(await list.locator('li').evaluateAll((all) => all.map((li) => [li.firstChild.textContent, li.querySelector('span').textContent])),
       [['Waveform lines', `${size(Math.floor(half / 1e5) * 1e5)} of ${total}`], ['Original clip', 'Waiting']]);
     const opened = await list.boundingBox();
     assert.ok(opened.x >= 0 && opened.x + opened.width <= 390, `the list is at ${JSON.stringify(opened)}, not all on screen`);
@@ -271,7 +272,7 @@ test('the loading text shows the share of the traces and the clip that has arriv
 
     finish();
     await reads('Loading 100%');
-    assert.equal(await list.locator('span').first().innerText(), total, 'the open list follows the download');
+    assert.equal(await list.locator('span').first().textContent(), total, 'the open list follows the download');
     assert.ok(await list.isVisible(), 'the list stays while someone may be reading it');
     await page.locator('#loading').tap();
     await page.waitForSelector('#loading', { state: 'hidden' });
