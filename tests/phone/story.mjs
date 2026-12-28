@@ -121,46 +121,6 @@ export async function lookAt({ go, run, shoot }, url, places) {
   await go(url);
   await until(run, () => document.body.classList.contains('drawn'), 'Loading', 120);
   const out = [];
-  await run(() => {                              // PROBE
-    window.probe = {};
-    const tell = (k, v) => { window.probe[k] = String(v); };
-    for (const k of ['warn', 'error']) { const f = console[k]; console[k] = (...a) => { tell(k, a.join(' ')); f.apply(console, a); }; }
-    addEventListener('unhandledrejection', (e) => tell('rejection', e.reason));
-    (async () => {
-      tell('has', `${typeof VideoDecoder} ${navigator.userAgent}`);
-      const { readMp4 } = await import('./footage.js');
-      const { samples, config } = readMp4(await (await fetch('original.mp4')).arrayBuffer());
-      const c = config.description, cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let at = 0; for (const x of a) { o.set(x, at); at += x.length; } return o; };
-      const nals = (d) => { const v = new DataView(d.buffer, d.byteOffset, d.length), out = []; for (let at = 0; at < d.length; at += 4 + v.getUint32(at)) out.push(d.subarray(at + 4, at + 4 + v.getUint32(at))); return out; };
-      const spsLen = c[6] * 256 + c[7], sps = c.slice(8, 8 + spsLen), ppsAt = 8 + spsLen + 1, pps = c.slice(ppsAt + 2, ppsAt + 2 + c[ppsAt] * 256 + c[ppsAt + 1]);
-      const len = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n.length); return b; }, code = new Uint8Array([0, 0, 0, 1]);
-      const size = { codedWidth: 1280, codedHeight: 720 };
-      tell('nals', samples.slice(0, 3).map((s) => nals(s.data).map((n) => `${n[0] & 31}:${n.length}`)) + ` c ${c.length} ${c}`);
-      const slices = (d) => nals(d).filter((n) => [1, 5].includes(n[0] & 31));
-      const ways = {
-        copied: [{ codec: config.codec, description: c.slice() }, (s) => s.data.slice()],
-        sized: [{ codec: config.codec, description: c.slice(), ...size }, (s) => s.data.slice()],
-        bare: [{ codec: config.codec, description: c.slice(), ...size }, (s) => cat(...slices(s.data).flatMap((n) => [len(n), n]))],
-        short: [{ codec: config.codec, description: c.slice(0, ppsAt + 2 + pps.length), ...size }, (s) => cat(...slices(s.data).flatMap((n) => [len(n), n]))],
-        annexb: [{ codec: config.codec, ...size }, (s) => cat(...(s.key ? [code, sps, code, pps] : []), ...slices(s.data).flatMap((n) => [code, n]))],
-        soft: [{ codec: config.codec, description: c.slice(), ...size, hardwareAcceleration: 'prefer-software' }, (s) => s.data.slice()],
-      };
-      for (const [key, [use, pack]] of Object.entries(ways)) {
-        const log = [];
-        try {
-          let n = 0; const ts = [];
-          const d = new VideoDecoder({ output: (f) => { n++; if (ts.length < 3) { ts.push(f.timestamp); document.createElement('canvas').getContext('2d').drawImage(f, 0, 0); } f.close(); }, error: (e) => log.push(`error ${e}`) });
-          d.configure(use);
-          let i = 0;
-          const feed = (m) => { while (i < m) { d.decode(new EncodedVideoChunk({ type: samples[i].key ? 'key' : 'delta', timestamp: Math.round(i * 33366.7), data: pack(samples[i]) })); i++; } };
-          for (const m of [1, 8, 30]) { feed(m); await new Promise((r) => setTimeout(r, 400)); log.push(`${m} in, ${n} out`); }
-          await d.flush(); log.push(`flushed ${n}`, `ts ${ts}`);
-        } catch (e) { log.push(`threw ${e}`); }
-        tell(key, log.join(', '));
-      }
-      tell('done', 1);
-    })().catch((e) => tell('failed', e));
-  });
   for (const at of places) {
     // In steps, as a reader would, so that what loads on approach gets to load.
     await run((to) => {
@@ -172,7 +132,7 @@ export async function lookAt({ go, run, shoot }, url, places) {
     const png = await shoot();
     const state = await run(() => {
       const c = document.querySelector('canvas');
-      return `canvas ${c.width}x${c.height} ${document.querySelector('.track')?.style.visibility} ${document.querySelector('.pane')?.style.transform} ${JSON.stringify(window.probe)}`;
+      return `canvas ${c.width}x${c.height}`;
     });
     out.push({ at, png, state });
   }

@@ -412,7 +412,7 @@ async function start() {
   if (!compare.isConnected) return;
   // Only now, so that the clip doesn't hold up the page's own download.
   try {
-    footage = await loadFootage('original.mp4', $('clip'), () => { clipReady = true; moveWindow(); });
+    footage = await loadFootage('original.mp4', $('clip'), () => { clipReady = true; moveWindow(); }, leaveOutClip);
     showClip();
   } catch (e) { console.error(e); leaveOutClip(); }
 }

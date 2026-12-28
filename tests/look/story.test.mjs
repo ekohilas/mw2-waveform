@@ -131,13 +131,23 @@ test('the clip is fetched only after the traces', async () => {
 });
 
 test('a browser that can\'t decode the clip leaves the window out and plays on', async () => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  await page.addInitScript(() => { delete window.VideoDecoder; });
-  await page.goto(`${site.url}/web/index.html`);
-  await page.waitForSelector('#play:not([hidden])');
-  assert.equal(await page.locator('.compare').count(), 0);
-  assert.equal(await page.textContent('#play'), 'Pause');
-  await page.close();
+  const ways = [
+    () => { delete window.VideoDecoder; },
+    () => {                                      // a decoder that takes the clip and then gives up on it, as in Safari 17
+      const Chunk = EncodedVideoChunk;
+      window.EncodedVideoChunk = function (o) { return new Chunk({ ...o, data: new Uint8Array(50) }); };
+    },
+  ];
+  for (const way of ways) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.addInitScript(way);
+    await page.goto(`${site.url}/web/index.html`);
+    await page.waitForSelector('#play:not([hidden])');
+    await page.evaluate(() => document.querySelector('.compare')?.scrollIntoView());
+    await page.waitForFunction(() => !document.querySelector('.compare'));
+    assert.equal(await page.textContent('#play'), 'Pause');
+    await page.close();
+  }
 });
 
 test('without WebGL2 the story leaves the window out', async () => {

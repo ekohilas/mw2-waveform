@@ -18,7 +18,8 @@ export function readMp4(buf) {
   };
   const stbl = ['moov', 'trak', 'mdia', 'minf', 'stbl'].reduce((box, type) => find(type, box), [0, buf.byteLength]);
   const [stsd, stsdEnd] = find('stsd', stbl), [stsz] = find('stsz', stbl), [stss] = find('stss', stbl), [stco] = find('stco', stbl);
-  const [from, to] = find('avcC', [stsd + 8 + 8 + 78, stsdEnd]);   // after the fixed fields of the entry
+  const entry = stsd + 16;                       // its fields start here
+  const [from, to] = find('avcC', [entry + 78, stsdEnd]);
   const config = new Uint8Array(buf, from, to - from);
   const samples = [];
   let at = dv.getUint32(stco + 8);
@@ -29,11 +30,14 @@ export function readMp4(buf) {
   }
   for (let i = 0; i < dv.getUint32(stss + 4); i++) samples[dv.getUint32(stss + 8 + 4 * i) - 1].key = true;
   const codec = 'avc1.' + [...config.subarray(1, 4)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return { samples, config: { codec, description: config, optimizeForLatency: true } };
+  // Safari 17 fails to decode without the size.
+  const size = { codedWidth: dv.getUint16(entry + 24), codedHeight: dv.getUint16(entry + 26) };
+  return { samples, config: { codec, ...size, description: config, optimizeForLatency: true } };
 }
 
-/** Load the clip. onFirst runs once, when a first picture is on the canvas. */
-export async function loadFootage(url, canvas, onFirst = () => {}) {
+/** Load the clip. onFirst runs once, when a first picture is on the canvas, and
+ *  onFail when it turns out that there won't be one. */
+export async function loadFootage(url, canvas, onFirst = () => {}, onFail = () => {}) {
   const res = await fetch(url, { priority: 'low' });
   if (!res.ok) throw new Error(`fetch ${res.url}: ${res.status}`);
   const { samples, config } = readMp4(await res.arrayBuffer());
@@ -78,6 +82,7 @@ export async function loadFootage(url, canvas, onFirst = () => {}) {
         decoder = null;
         failures++;
         forget();
+        if (failures > 3 && shown < 0) onFail();
       },
     });
     decoder.configure(config);
