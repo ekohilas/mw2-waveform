@@ -42,7 +42,8 @@ CELL = 2            # trace px per cell of the tint: the clip stores its colours
 STEPS = 4           # levels saved per factor of two
 ITERS = 60
 HUE = 12.0          # weight of the hue, against 4 for the difference in light
-SMOOTH, SMALL = 0.3, 0.15      # prices of a jump between cells, and of any tint at all
+SMOOTH, SMALL = 0.8, 0.15       # prices of a jump between cells, and of any tint at all. At 0.3, specks of the
+                               # clip's compression showed as pink and orange spots in 4K
 
 
 def enlarger(a, b, mode):
