@@ -1,0 +1,69 @@
+# Colour, white and wisps
+
+`tools/trace/smooth.py` gets the lines right: where they are, how wide and how
+bright. `tools/trace/finish.py` runs after it, leaves those lines where they are,
+and adds what still made the player look different from the clip.
+
+## What was different
+
+* **One green for everything.** The look has one colour ramp, from dark green to
+  pale green. In the clip the thin lines are mint or grey, the base line is yellow,
+  some faint lines are brown, and the smudges are a purer green.
+* **Pale green instead of white.** The brightest spots need more blue than the ramp has.
+* **Missing wisps.** The fit charges for light, so the faintest lines disappeared
+  or became haze. A few thin lines also had gaps.
+
+## What is added per drawing
+
+* **A tint** for red and blue, as a grid with a cell every 4 px. The lines' light is
+  multiplied by it before the tonemap. It only colours light that is already there, so it
+  can be coarse without blurring a line: video stores colour at half resolution
+  for the same reason. It holds log2 of the gain in steps of a quarter, up to 1.25.
+* **Haze in three colours**, on the same 24 px controls as before.
+* **Wisps**: more spline lines, with a control point every 20 px. They are traced in
+  what is left over, steep gaps first and gentle curves second. Parts that would change
+  the picture by less than 6 of 255 levels are cut away, so that phones don't draw them
+  and nobody downloads them.
+
+The fit compares with the 1280×720 clip after softening the drawing like the clip,
+as `smooth.py` does. Zig-zags can't come back: the old lines don't move, and
+a wisp has only one control point per 20 px.
+
+## In the player
+
+Compose reads the tint from a 240×135 texture that the sampler enlarges, one
+read per pixel. The haze passes work on three channels instead of one. There are no new
+passes. The bare-strands stage of the story page fades the tint in with the light.
+
+## Results
+
+"Before" is `smooth.py` alone, at 1280×720 with the clip's softness, every third drawing:
+
+| | before | now | clip |
+|---|---|---|---|
+| difference from the clip, share of its light | 18.2 % | 15.9 % | 0 |
+| colour error of the lit parts (red and blue relative to green) | 0.080 | 0.063 | 0 |
+| white pixels per drawing (all channels over 235) | 213 | 341 | 398 |
+
+* **Likeness test** (960×540, all drawings): 0.9710 on average. The accepted score
+  was 0.9624; that gain includes the sharper lines.
+* **Motion**, 16 drawings in a row: from one to the next the picture changes by 3.35
+  levels on average, 3.49 in the clip, and the two changes correlate at 0.967 (before:
+  0.960). In the faint parts, 0.79 (before: 0.76). So the wisps don't add flicker.
+* **Per drawing:** 33 lines and 67 wisps on average.
+* **Download:** 6.1 MB with gzip, 4.3 MB with the lines alone. Wisps are most of that.
+
+## What it still gets wrong
+
+* The hatched nets of parallel lines are only hinted at: single wisps, not the pattern.
+* Where a mint and a yellow line cross, both take the same colour for about 4 px.
+* Every drawing is still fitted on its own.
+
+## Reproduce
+
+```
+.venv/bin/python -m tools.trace.smooth --all --jobs 4 --out /tmp/lines            # about 4 h on 4 CPU cores
+.venv/bin/python -m tools.trace.finish --all --jobs 4 --traces /tmp/lines --out out/traces   # about 1 h 40 min
+python3 tools/web/pack_traces.py
+npm run still && npm run test:look:update && npm run test:speed:update
+```
