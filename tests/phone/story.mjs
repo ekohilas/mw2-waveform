@@ -25,14 +25,6 @@ function watch() {
     }
     return draw.call(this, mode, ...rest);
   };
-  // PROBE
-  w.log = [];
-  const note = (what, ms) => w.log.push([+performance.now().toFixed(0), what, +ms.toFixed(0)]);
-  w.note = note;
-  const wrap = (o, k) => { const f = o[k]; o[k] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { const ms = performance.now() - t; w.n = (w.n || 0) + 1; if (ms > 4 || k === 'reset' || k === 'configure') note(k, ms); } }; };
-  wrap(CanvasRenderingContext2D.prototype, 'drawImage');
-  for (const k of ['decode', 'reset', 'configure']) wrap(VideoDecoder.prototype, k);
-  for (const k of ['drawArrays', 'drawArraysInstanced', 'texSubImage2D', 'bufferSubData', 'bufferData', 'texImage2D']) wrap(gl, k);
   const raf = window.requestAnimationFrame.bind(window);
   w.raf = raf;
   window.requestAnimationFrame = (f) => raf((now) => {
@@ -55,7 +47,6 @@ function scrollThrough(parts, seconds, still = false) {
     if (!start) start = last = now;
     const at = (now - start) / 1000 / seconds;
     if (row) { row.ticks++; row.ms += now - last; row.worst = Math.max(row.worst, now - last); }
-    if (now - last > 45) w.note(`GAP at ${at.toFixed(3)} ${document.querySelector('.pane')?.style.transform} ${document.querySelector('.track')?.style.visibility}`, now - last);
     last = now;
     const i = Math.floor(at * parts);
     if (i !== rows.length - 1 || at >= 1) {
@@ -78,7 +69,7 @@ function result() {
 
 /** Resolution changes (seconds since loading, share of the page scrolled) and
  *  how often the graphics were cut off. */
-const events = (run) => run(() => ({ changes: window.speedWatch.changes, lost: window.speedWatch.lost, log: window.speedWatch.log }));
+const events = (run) => run(() => ({ changes: window.speedWatch.changes, lost: window.speedWatch.lost }));
 
 /** Seconds from opening the page to its text, its first picture, playing and
  *  the end of the download, or null where the page doesn't say. */
@@ -108,34 +99,6 @@ export async function measureStill({ go, run }, url, { parts = 12, seconds = 60 
 /** Stay at the top for `rest` seconds, reported as the first pass, then scroll
  *  through the page `passes` times. Rates are per second, times in ms. */
 export async function measureStory({ go, run }, url, { rest = 0, passes = 2, parts = 16, seconds = 24 } = {}) {
-  const variants = {
-    base: () => {},
-    again: () => {},
-    third: () => {},
-  };
-  for (const [name, f] of Object.entries(variants)) {
-    await go(url);
-    await until(run, () => document.querySelector('.track').style.visibility === 'visible', 'Clip', 60);
-    await run(f);
-    await run(() => {
-      const m = document.documentElement.scrollHeight - innerHeight, log = window.gaps = [];
-      scrollTo(0, 0.45 * m);
-      setTimeout(() => {
-        let start = 0, last = 0;
-        const step = (now) => {
-          if (!start) start = last = now;
-          const t = (now - start) / 9000;
-          if (now - last > 34) log.push(`${(0.45 + t * 0.35).toFixed(3)}:${Math.round(now - last)}`);
-          last = now;
-          scrollTo(0, (0.45 + t * 0.35) * m);
-          if (t < 1) requestAnimationFrame(step); else window.gapsDone = true;
-        };
-        requestAnimationFrame(step);
-      }, 1500);
-    });
-    await until(run, () => window.gapsDone, 'Variant', 60);
-    console.log(`PROBE ${name} ${await run(() => window.gaps.join(' '))}`);
-  }
   await go(url);
   await run(watch);
   await until(run, () => window.speedWatch.pictures > 0, 'Loading', 120);
@@ -149,9 +112,7 @@ export async function measureStory({ go, run }, url, { rest = 0, passes = 2, par
     const rows = await until(run, result, 'Scrolling', seconds * 3 + 20);
     out.push(toRates(rows));
   }
-  const ev = await events(run);
-  console.log(`PROBE ${JSON.stringify(ev.log)}`);
-  return { passes: out, ...ev, open: await opening(run) };
+  return { passes: out, ...await events(run), open: await opening(run) };
 }
 
 /** Photograph the page, scrolled by each of `places` (0 to 1), and say how large

@@ -413,8 +413,7 @@ async function start() {
   // Only now, so that the clip doesn't hold up the page's own download.
   try {
     footage = await loadFootage('original.mp4', $('clip'), () => { clipReady = true; moveWindow(); }, leaveOutClip);
-    // The first picture makes a phone stutter: have that over with now, and not
-    // when the window comes in.
+    // Start the decoder now, and not when the window comes in.
     footage.show((contentIndex(frame) - 1) / 2);
   } catch (e) { console.error(e); leaveOutClip(); }
 }
