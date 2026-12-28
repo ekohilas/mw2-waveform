@@ -146,7 +146,7 @@ This corrects two points in `docs/analysis.md`: the spikes start at the exact mi
 
 ## In the player
 
-The player draws the left end of the travelling line (up to x = 173) and the ring
+The player draws the left end of the rolling line (up to x = 173) and the ring
 (drawings 175 to 203) from these formulas. `tools/layers/formulas.py` cuts the traced
 strokes they replace out of the pack and puts the formulas' numbers in it;
 `web/webgl2/formulas.js` draws them. Everything else is still traced.
