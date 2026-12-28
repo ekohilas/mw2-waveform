@@ -25,6 +25,14 @@ function watch() {
     }
     return draw.call(this, mode, ...rest);
   };
+  // PROBE
+  w.log = [];
+  const note = (what, ms) => w.log.push([+performance.now().toFixed(0), what, +ms.toFixed(0)]);
+  w.note = note;
+  const wrap = (o, k) => { const f = o[k]; o[k] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { const ms = performance.now() - t; w.n = (w.n || 0) + 1; if (ms > 4 || k === 'reset' || k === 'configure') note(k, ms); } }; };
+  wrap(CanvasRenderingContext2D.prototype, 'drawImage');
+  for (const k of ['decode', 'reset', 'configure']) wrap(VideoDecoder.prototype, k);
+  for (const k of ['drawArrays', 'drawArraysInstanced', 'texSubImage2D', 'bufferSubData', 'bufferData', 'texImage2D']) wrap(gl, k);
   const raf = window.requestAnimationFrame.bind(window);
   w.raf = raf;
   window.requestAnimationFrame = (f) => raf((now) => {
@@ -47,6 +55,7 @@ function scrollThrough(parts, seconds, still = false) {
     if (!start) start = last = now;
     const at = (now - start) / 1000 / seconds;
     if (row) { row.ticks++; row.ms += now - last; row.worst = Math.max(row.worst, now - last); }
+    if (now - last > 45) w.note(`GAP at ${at.toFixed(3)} ${document.querySelector('.pane')?.style.transform} ${document.querySelector('.track')?.style.visibility}`, now - last);
     last = now;
     const i = Math.floor(at * parts);
     if (i !== rows.length - 1 || at >= 1) {
@@ -69,7 +78,7 @@ function result() {
 
 /** Resolution changes (seconds since loading, share of the page scrolled) and
  *  how often the graphics were cut off. */
-const events = (run) => run(() => ({ changes: window.speedWatch.changes, lost: window.speedWatch.lost }));
+const events = (run) => run(() => ({ changes: window.speedWatch.changes, lost: window.speedWatch.lost, log: window.speedWatch.log }));
 
 /** Seconds from opening the page to its text, its first picture, playing and
  *  the end of the download, or null where the page doesn't say. */
@@ -112,7 +121,9 @@ export async function measureStory({ go, run }, url, { rest = 0, passes = 2, par
     const rows = await until(run, result, 'Scrolling', seconds * 3 + 20);
     out.push(toRates(rows));
   }
-  return { passes: out, ...await events(run), open: await opening(run) };
+  const ev = await events(run);
+  console.log(`PROBE ${JSON.stringify(ev.log)}`);
+  return { passes: out, ...ev, open: await opening(run) };
 }
 
 /** Photograph the page, scrolled by each of `places` (0 to 1), and say how large
