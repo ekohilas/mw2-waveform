@@ -59,14 +59,14 @@ compare only within this table):
 
 | | finish.py | with recolour.py | clip |
 |---|---|---|---|
-| difference from the clip, share of its light | 15.3 % | 14.3 % | 0 |
-| colour error of the lit parts | 0.091 | 0.075 | 0 |
-| white pixels per drawing | 359 | 409 | 426 |
-| structure of the brightness (SSIM of the lit parts) | 0.9197 | 0.9205 | 1 |
-| change from one drawing to the next | 2.58 | 2.61 | 2.72 |
-| download | 3.7 MB | 4.5 MB | |
+| difference from the clip, share of its light | 15.3 % | 14.1 % | 0 |
+| colour error of the lit parts | 0.091 | 0.073 | 0 |
+| white pixels per drawing | 359 | 411 | 426 |
+| structure of the brightness (SSIM of the lit parts) | 0.9197 | 0.9221 | 1 |
+| change from one drawing to the next | 2.58 | 2.59 | 2.72 |
+| download | 3.7 MB | 4.6 MB | |
 
-* **Likeness test** (960×540, all drawings): 0.9741 on average, 0.9710 before `recolour.py`. The accepted score
+* **Likeness test** (960×540, all drawings): 0.9777 on average, 0.9710 before `recolour.py`. The accepted score
   was 0.9624; that gain includes the sharper lines.
 * **Motion**, 16 drawings in a row: from one to the next the picture changes by 3.35
   levels on average, 3.49 in the clip, and the two changes correlate at 0.967 (before:
