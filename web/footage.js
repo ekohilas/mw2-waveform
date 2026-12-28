@@ -35,6 +35,50 @@ export function readMp4(buf) {
   return { samples, config: { codec, ...size, description: config, optimizeForLatency: true } };
 }
 
+/**
+ * Returns a function that puts a picture on the canvas. With WebGL, because an
+ * iPhone 12 now and then stands still for 0.15 s when a 2D canvas is drawn on.
+ */
+function painter(canvas) {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
+  if (!gl) throw new Error('no WebGL2 for the clip');
+  const setUp = () => {
+    const program = gl.createProgram();
+    for (const [type, source] of [
+      [gl.VERTEX_SHADER, `#version 300 es
+        out vec2 at;
+        void main() {                            // one triangle that covers the canvas
+          at = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0;
+          gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
+        }`],
+      [gl.FRAGMENT_SHADER, `#version 300 es
+        precision mediump float;
+        uniform sampler2D picture;
+        in highp vec2 at;
+        out vec4 colour;
+        void main() { colour = texture(picture, at); }`],
+    ]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    gl.useProgram(program);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    for (const [name, value] of [['MIN_FILTER', gl.LINEAR], ['MAG_FILTER', gl.LINEAR], ['WRAP_S', gl.CLAMP_TO_EDGE], ['WRAP_T', gl.CLAMP_TO_EDGE]]) {
+      gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${name}`], value);
+    }
+  };
+  setUp();
+  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+  canvas.addEventListener('webglcontextrestored', setUp);
+  return (frame) => {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+}
+
 /** Load the clip. onFirst runs once, when a first picture is on the canvas, and
  *  onFail when it turns out that there won't be one. */
 export async function loadFootage(url, canvas, onFirst = () => {}, onFail = () => {}) {
@@ -43,12 +87,12 @@ export async function loadFootage(url, canvas, onFirst = () => {}, onFail = () =
   const { samples, config } = readMp4(await res.arrayBuffer());
   if (!(await VideoDecoder.isConfigSupported(config)).supported) throw new Error(`can't decode ${config.codec}`);
 
-  const n = samples.length, ctx = canvas.getContext('2d', { alpha: false });
+  const n = samples.length, paint = painter(canvas);
   const held = new Map(), pending = new Set();   // pictures decoded, and on their way
   let decoder = null, next = 0, wanted = -1, shown = -1, failures = 0;
 
   const draw = (d, frame) => {
-    ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
+    paint(frame);
     shown = d;
     onFirst();
     onFirst = () => {};

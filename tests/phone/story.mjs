@@ -110,12 +110,8 @@ export async function measureStill({ go, run }, url, { parts = 12, seconds = 60 
 export async function measureStory({ go, run }, url, { rest = 0, passes = 2, parts = 16, seconds = 24 } = {}) {
   const variants = {
     base: () => {},
-    layers: () => { document.head.insertAdjacentHTML('beforeend', '<style>.pane,.screen,.track,.hole{will-change:transform}</style>'); },
-    nodraw: () => { CanvasRenderingContext2D.prototype.drawImage = () => {}; },
-    nodecode: () => { VideoDecoder.prototype.decode = () => {}; },
-    nocanvas: () => { document.getElementById('clip').style.display = 'none'; },
-    notags: () => { document.head.insertAdjacentHTML('beforeend', '<style>.tag,.pane::after{display:none!important}</style>'); },
-    nopane: () => { document.querySelector('.pane').style.display = 'none'; },
+    again: () => {},
+    third: () => {},
   };
   for (const [name, f] of Object.entries(variants)) {
     await go(url);

@@ -82,13 +82,14 @@ test('the clip keeps running next to the drawing, in step with it', async (t) =>
   // the animation. Drawing takes no time here: the software renderer is too slow.
   const pairs = await page.evaluate(async () => {
     const { TraceRenderer: { prototype } } = await import('/web/webgl2/renderer.js');
-    const { prepare, present } = prototype, draw = CanvasRenderingContext2D.prototype.drawImage;
+    const { prepare, present } = prototype, gl = WebGL2RenderingContext.prototype, { texImage2D } = gl;
     let c = 0, next = 0;
     prototype.prepare = (fr) => { next = fr.c; };
     prototype.present = () => { c = next; };
-    CanvasRenderingContext2D.prototype.drawImage = function (frame, ...rest) {
+    gl.texImage2D = function (...args) {
+      const frame = args.at(-1);
       if (frame instanceof VideoFrame) window.clipShows = Math.round(frame.timestamp * 30000 / 1001 / 1e6);
-      return draw.call(this, frame, ...rest);
+      return texImage2D.apply(this, args);
     };
     const pairs = [];
     for (let i = 0; i < 660; i++) {
@@ -103,18 +104,23 @@ test('the clip keeps running next to the drawing, in step with it', async (t) =>
   assert.ok(off.length <= pairs.length / 50, `out of step: ${JSON.stringify(off.slice(0, 20))}`);
   assert.ok(seen > 250, `the clip showed only ${seen} pictures`);
 
-  // The picture with that number is the reference clip's.
-  await page.click('#play');
-  await page.waitForTimeout(500);
-  const [d, green] = await page.evaluate(() => {
-    const c = new OffscreenCanvas(960, 540).getContext('2d', { willReadFrequently: true });
-    c.drawImage(document.getElementById('clip'), 0, 0, 960, 540);
-    return [window.clipShows, [...c.getImageData(0, 0, 960, 540).data].filter((_, i) => i % 4 === 1)];
-  });
+  // The picture with that number is the reference clip's. A WebGL canvas can be
+  // read only until the screen update ends.
+  const [d, green] = await page.evaluate(() => new Promise((resolve) => {
+    const gl = WebGL2RenderingContext.prototype, { drawArrays } = gl;
+    gl.drawArrays = function (...args) {
+      drawArrays.apply(this, args);
+      if (this.canvas.id !== 'clip') return;
+      gl.drawArrays = drawArrays;
+      const c = new OffscreenCanvas(960, 540).getContext('2d', { willReadFrequently: true });
+      c.drawImage(this.canvas, 0, 0, 960, 540);
+      resolve([window.clipShows, [...c.getImageData(0, 0, 960, 540).data].filter((_, i) => i % 4 === 1)]);
+    };
+  }));
   const levels = [];
   for await (const { data } of clipDrawings()) levels.push(green.reduce((sum, v, i) => sum + Math.abs(v - data[3 * i + 1]), 0) / green.length);
   const best = levels.indexOf(Math.min(...levels));
-  t.diagnostic(`paused on drawing ${d}, which is ${levels[d].toFixed(2)} levels from the reference clip's`);
+  t.diagnostic(`drawing ${d} is ${levels[d].toFixed(2)} levels from the reference clip's`);
   assert.equal(best, d, 'the clip shows another picture than its number says');
   await page.close();
 });
