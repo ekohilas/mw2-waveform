@@ -5,6 +5,12 @@ import { serve, launch, openPlayer } from '../lib/player.mjs';
 import { clipDrawings } from './clip.mjs';
 
 let site, browser;
+/** A page that is closed after the test, even a failed one: each keeps a whole processor busy. */
+async function open(t, options = { viewport: { width: 1280, height: 720 } }) {
+  const page = await browser.newPage(options);
+  t.after(() => page.close());
+  return page;
+}
 before(async () => { site = await serve(); browser = await launch(); });
 after(async () => { await browser?.close(); await site?.close(); });
 
@@ -53,30 +59,29 @@ const openWindow = async (page) => {
   await page.waitForFunction(() => document.querySelector('.track').style.visibility === 'visible', null, { timeout: 60_000 });
 };
 
-test('the window onto the original clip moves from left to right, over the same place in the picture', async () => {
+test('the window onto the original clip moves from left to right, over the same place in the picture', async (t) => {
   for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
-    const page = await browser.newPage({ viewport });
+    const page = await open(t, { viewport });
     await openWindow(page);
+    await page.evaluate(() => document.getElementById('play').click());   // drawing in software would slow this down
     let last = -Infinity;
     for (const share of [0.02, 0.25, 0.5, 0.75, 0.98]) {
       await toWindow(page, share);
-      await page.waitForTimeout(100);
+      await page.waitForFunction((last) => document.querySelector('.pane').getBoundingClientRect().left > last, last === -Infinity ? -1e9 : last);
       const { left, right, apart } = await page.evaluate(() => {
         const box = (q) => document.querySelector(q).getBoundingClientRect(), a = box('#picture'), b = box('.pane .picture');
         return { left: box('.pane').left, right: box('.pane').right, apart: Math.max(...['left', 'top', 'width', 'height'].map((k) => Math.abs(a[k] - b[k]))) };
       });
-      assert.ok(left > last, `at ${share} the window is at ${left} px, after ${last} px`);
       assert.ok(apart < 1, `at ${share} the clip is ${apart} px off the drawing`);
       if (share === 0.02) assert.ok(right < 0, 'it comes in from outside the screen');
       if (share === 0.98) assert.ok(left > viewport.width, 'it leaves the screen');
       last = left;
     }
-    await page.close();
   }
 });
 
 test('the clip keeps running next to the drawing, in step with it', async (t) => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const page = await open(t, { viewport: { width: 640, height: 360 } });
   await openWindow(page);
   // Note which picture each side shows at every screen update, through the end of
   // the animation. Drawing takes no time here: the software renderer is too slow.
@@ -122,21 +127,19 @@ test('the clip keeps running next to the drawing, in step with it', async (t) =>
   const best = levels.indexOf(Math.min(...levels));
   t.diagnostic(`drawing ${d} is ${levels[d].toFixed(2)} levels from the reference clip's`);
   assert.equal(best, d, 'the clip shows another picture than its number says');
-  await page.close();
 });
 
-test('the clip is fetched only after the traces', async () => {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+test('the clip is fetched only after the traces', async (t) => {
+  const page = await open(t, { viewport: { width: 390, height: 844 } });
   await page.goto(`${site.url}/web/index.html`);
   const [traces, clip] = await (await page.waitForFunction(() => {
     const found = [/traces\.bin/, /original\.mp4/].map((name) => performance.getEntriesByType('resource').find((e) => name.test(e.name)));
     return found.every(Boolean) && found.map((e) => e.toJSON());
   })).jsonValue();
   assert.ok(clip.startTime >= traces.responseEnd, `asked for at ${clip.startTime} ms, and the traces were done at ${traces.responseEnd} ms`);
-  await page.close();
 });
 
-test('a browser that can\'t decode the clip leaves the window out and plays on', async () => {
+test('a browser that can\'t decode the clip leaves the window out and plays on', async (t) => {
   const ways = [
     () => { delete window.VideoDecoder; },
     () => {                                      // a decoder that takes the clip and then gives up on it, as in Safari 17
@@ -145,30 +148,28 @@ test('a browser that can\'t decode the clip leaves the window out and plays on',
     },
   ];
   for (const way of ways) {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const page = await open(t);
     await page.addInitScript(way);
     await page.goto(`${site.url}/web/index.html`);
     await page.waitForSelector('#play:not([hidden])');
     await page.evaluate(() => document.querySelector('.compare')?.scrollIntoView());
     await page.waitForFunction(() => !document.querySelector('.compare'));
     assert.equal(await page.textContent('#play'), 'Pause');
-    await page.close();
   }
 });
 
-test('without WebGL2 the story leaves the window out', async () => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+test('without WebGL2 the story leaves the window out', async (t) => {
+  const page = await open(t);
   await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForSelector('.still');
   assert.equal(await page.locator('.compare').count(), 0);
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   assert.match(await page.textContent('footer'), /See every line/);
-  await page.close();
 });
 
-test('each picture is drawn over two screen updates, also while scrolling', async () => {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+test('each picture is drawn over two screen updates, also while scrolling', async (t) => {
+  const page = await open(t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await page.clock.install({ time: 0 });
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForFunction(() => !document.getElementById('play').hidden);
@@ -201,5 +202,4 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
     const together = calls.filter((c, i) => i && c.name === 'present' && c.t === calls[i - 1].t).length;
     assert.ok(together <= 2, `${what}: ${together} of ${shown} pictures were drawn in a single update`);
   }
-  await page.close();
 });
