@@ -29,16 +29,16 @@ All 270 drawings by the web player at 1280×720, with the same colour step on bo
 
 | | without | with | clip |
 |---|---|---|---|
-| difference from the clip, share of its light | 14.3 % | 13.5 % | 0 |
-| structure of the brightness (SSIM of the lit parts) | 0.920 | 0.941 | 1 |
-| breaks in thin lines | 89 | 8 | 0 |
-| missing pieces of lines, px | 1,332 | 0 | 0 |
-| likeness test (960×540) | 0.9741 | 0.9770 | 1 |
-| change from one drawing to the next | 2.61 | 2.61 | 2.72 |
-| the same, second difference in faint parts (flicker) | 1.73 | 1.75 | 1.79 |
+| difference from the clip, share of its light | 14.1 % | 13.3 % | 0 |
+| structure of the brightness (SSIM of the lit parts) | 0.922 | 0.942 | 1 |
+| breaks in thin lines | 84 | 7 | 0 |
+| missing pieces of lines, px | 1,250 | 0 | 0 |
+| likeness test (960×540) | 0.9777 | 0.9811 | 1 |
+| change from one drawing to the next | 2.59 | 2.59 | 2.72 |
+| the same, second difference in faint parts (flicker) | 1.71 | 1.72 | 1.79 |
 | strands per drawing | 101 | 416 | |
 | points in the heaviest drawing at 4K | 418,000 | 500,000 | |
-| download | 4.5 MB | 5.3 MB | |
+| download | 4.6 MB | 5.3 MB | |
 
 Every drawing got closer to the clip. The number of vertices is the same, because the
 fine lines have one every 4 px instead of every 2.

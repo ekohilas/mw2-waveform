@@ -292,7 +292,7 @@ once and this version three times, over two sessions:
 ## Known gaps
 
 - **The pictures above are compared with the Python renderer, not the
-  trailer.** Against the trailer the player scores 0.9770 at 960×540 (see
+  trailer.** Against the trailer the player scores 0.9811 at 960×540 (see
   `docs/look-tests.md`), the same as the uncompressed Python render. It scored
   0.9825 with the older, overfit traces (`docs/smooth-lines.md`).
 - **Colour management.** The browser shows the canvas as sRGB. The Python
