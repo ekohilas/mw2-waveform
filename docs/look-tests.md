@@ -30,6 +30,7 @@ npm run test:look                   # about 2 minutes
 | the clip through a whole loop, and against the reference | a clip that stops, or shows another picture than the drawing next to it |
 | the story page's downloads | a clip that competes with the traces |
 | the story page without video decoding, and without WebGL2 | a window that stays empty |
+| the story page's loading text on a stalled download | a percentage that doesn't match the bytes that have arrived, or a text that stays once they all have |
 | playback on a fake clock | wrong speed, skipped drawings, a broken loop |
 | story page playback on a fake clock | a picture drawn in one screen update instead of over two, or drawn again for every scroll step |
 
@@ -46,7 +47,7 @@ score gets worse than the accepted one in
 `tests/look/reference/clip-likeness.json`. Better is always fine.
 
 The score is `score` of `tools/score.py`, ported to JavaScript in
-`tests/look/clip.mjs`: 1 is identical, and the average today is 0.9624 (0.9825 before
+`tests/look/clip.mjs`: 1 is identical, and the average today is 0.9657 (0.9825 before
 `docs/smooth-lines.md`, whose traces copied the clip more closely but overfit). It may
 drop by 0.002 for any one drawing and by 0.0005 on average
 (`tests/look/likeness.mjs`).

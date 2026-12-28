@@ -79,12 +79,18 @@ function painter(canvas) {
   };
 }
 
-/** Load the clip. onFirst runs once, when a first picture is on the canvas, and
- *  onFail when it turns out that there won't be one. */
-export async function loadFootage(url, canvas, onFirst = () => {}, onFail = () => {}) {
+/** Load the clip. onProgress gets the bytes so far, onFirst runs once, when a
+ *  first picture is on the canvas, and onFail when it turns out that there
+ *  won't be one. */
+export async function loadFootage(url, canvas, { onProgress, onFirst, onFail }) {
   const res = await fetch(url, { priority: 'low' });
   if (!res.ok) throw new Error(`fetch ${res.url}: ${res.status}`);
-  const { samples, config } = readMp4(await res.arrayBuffer());
+  const parts = [], reader = res.body.getReader();
+  for (let loaded = 0, part; !(part = await reader.read()).done;) {
+    parts.push(part.value);
+    onProgress(loaded += part.value.length);
+  }
+  const { samples, config } = readMp4(await new Blob(parts).arrayBuffer());
   if (!(await VideoDecoder.isConfigSupported(config)).supported) throw new Error(`can't decode ${config.codec}`);
 
   const n = samples.length, paint = painter(canvas);

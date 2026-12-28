@@ -3,6 +3,8 @@
 // second, so that web/footage.js can start anywhere. Needs ffmpeg.
 //
 //   npm run clip
+//
+// web/index.html has the file's size, for the loading percentage: update it there.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
