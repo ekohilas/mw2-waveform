@@ -217,7 +217,7 @@ function onScroll() {
 function moveWindow() {
   const h = innerHeight, { top, height } = compare.getBoundingClientRect(), start = 0.32 * h;
   const share = (start - top) / (height - h + 2 * start), across = stage.clientWidth;
-  track.style.visibility = clipReady && share > 0 && share < 1 ? 'visible' : '';
+  track.style.visibility = clipReady ? 'visible' : '';   // from then on it waits outside the screen, which is smoother than appearing
   const outside = pane.offsetWidth + besides.offsetWidth + 24;   // with its labels
   const x = Math.round(-outside + (across + outside + besides.offsetWidth + 24) * clamp01(share));
   pane.style.transform = `translateX(${x}px)`;
@@ -341,7 +341,7 @@ async function start() {
   }
   new IntersectionObserver(([e]) => {
     near = e.isIntersecting;
-    if (near) showClip(); else footage?.stop();
+    showClip();
   }, { rootMargin: '60% 0px' }).observe(compare);
 
   /** Move the clock by dt ms. False until there is enough to play. */
@@ -413,7 +413,9 @@ async function start() {
   // Only now, so that the clip doesn't hold up the page's own download.
   try {
     footage = await loadFootage('original.mp4', $('clip'), () => { clipReady = true; moveWindow(); }, leaveOutClip);
-    showClip();
+    // The first picture makes a phone stutter: have that over with now, and not
+    // when the window comes in.
+    footage.show((contentIndex(frame) - 1) / 2);
   } catch (e) { console.error(e); leaveOutClip(); }
 }
 

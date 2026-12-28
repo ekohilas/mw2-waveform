@@ -58,12 +58,14 @@ export async function loadFootage(url, canvas, onFirst = () => {}, onFail = () =
     held.clear();
     pending.clear();
   };
-  const stop = () => {
-    forget();
-    if (decoder && decoder.state !== 'closed') decoder.close();
-    decoder = null;
-  };
+  /** A decoder ready for a key frame. */
   const start = () => {
+    forget();
+    if (decoder) {                               // starting another would make a phone stutter
+      decoder.reset();
+      decoder.configure(config);
+      return;
+    }
     const mine = decoder = new VideoDecoder({
       output(frame) {
         const d = Math.round(frame.timestamp / TICK);
@@ -110,16 +112,11 @@ export async function loadFootage(url, canvas, onFirst = () => {}, onFail = () =
         let key = d;
         while (!samples[key].key) key--;
         if (!decoder || next <= key || next > d) {
-          stop();
           start();
           next = key;
         }
       }
       fill();
     },
-    /** Let go of the decoder until the next show(). */
-    stop,
-    /** The picture on the canvas, or -1. */
-    get shown() { return shown; },
   };
 }
