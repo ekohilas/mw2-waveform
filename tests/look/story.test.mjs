@@ -1,7 +1,10 @@
 // The story page (web/index.html) around the drawings.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, openPlayer } from '../lib/player.mjs';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { ROOT, serve, launch, openPlayer } from '../lib/player.mjs';
 
 let site, browser;
 before(async () => { site = await serve(); browser = await launch(); });
@@ -99,4 +102,36 @@ test('with reduced motion, headings and numbers are there from the start', async
   await page.waitForFunction(() => document.querySelector('footer h2[data-text]'));
   assert.equal(await page.evaluate(() => document.querySelectorAll('.waiting, .arrive').length), 0);
   await page.close();
+});
+
+test('the loading text shows the share of the traces that has arrived, then goes away', async () => {
+  const traces = fs.readFileSync(path.join(ROOT, 'web/data/traces.bin'));
+  const half = Math.ceil(traces.length / 2);
+  let finish;
+  // Sends the first half, and the rest when told to.
+  const slow = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-length': traces.length, 'access-control-allow-origin': '*' });
+    res.write(traces.subarray(0, half));
+    finish = () => res.end(traces.subarray(half));
+  });
+  await new Promise((r) => slow.listen(0, '127.0.0.1', r));
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  try {
+    await page.addInitScript((url) => {
+      const { fetch } = window;
+      window.fetch = (what, ...rest) => fetch(what === 'data/traces.bin' ? url : what, ...rest);
+    }, `http://127.0.0.1:${slow.address().port}/`);
+    await page.goto(`${site.url}/web/index.html`);
+    const reads = (text) => page.waitForFunction((t) => document.getElementById('loading').textContent === t, text);
+    await reads('Loading 50%');
+    const box = await page.locator('#loading').boundingBox();
+    assert.ok(box.y < 40 && box.x > 195 && box.x + box.width <= 390, `the text is at ${JSON.stringify(box)}, not in the top right`);
+    finish();
+    await page.waitForSelector('#loading', { state: 'hidden' });
+    assert.equal(await page.locator('.still').count(), 0, 'the text went away because the page failed');
+  } finally {
+    await page.close();
+    slow.closeAllConnections();
+    slow.close();
+  }
 });
