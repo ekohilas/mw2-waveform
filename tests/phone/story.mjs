@@ -108,6 +108,38 @@ export async function measureStill({ go, run }, url, { parts = 12, seconds = 60 
 /** Stay at the top for `rest` seconds, reported as the first pass, then scroll
  *  through the page `passes` times. Rates are per second, times in ms. */
 export async function measureStory({ go, run }, url, { rest = 0, passes = 2, parts = 16, seconds = 24 } = {}) {
+  const variants = {
+    base: () => {},
+    layers: () => { document.head.insertAdjacentHTML('beforeend', '<style>.pane,.screen,.track,.hole{will-change:transform}</style>'); },
+    nodraw: () => { CanvasRenderingContext2D.prototype.drawImage = () => {}; },
+    nodecode: () => { VideoDecoder.prototype.decode = () => {}; },
+    nocanvas: () => { document.getElementById('clip').style.display = 'none'; },
+    notags: () => { document.head.insertAdjacentHTML('beforeend', '<style>.tag,.pane::after{display:none!important}</style>'); },
+    nopane: () => { document.querySelector('.pane').style.display = 'none'; },
+  };
+  for (const [name, f] of Object.entries(variants)) {
+    await go(url);
+    await until(run, () => document.querySelector('.track').style.visibility === 'visible', 'Clip', 60);
+    await run(f);
+    await run(() => {
+      const m = document.documentElement.scrollHeight - innerHeight, log = window.gaps = [];
+      scrollTo(0, 0.45 * m);
+      setTimeout(() => {
+        let start = 0, last = 0;
+        const step = (now) => {
+          if (!start) start = last = now;
+          const t = (now - start) / 9000;
+          if (now - last > 34) log.push(`${(0.45 + t * 0.35).toFixed(3)}:${Math.round(now - last)}`);
+          last = now;
+          scrollTo(0, (0.45 + t * 0.35) * m);
+          if (t < 1) requestAnimationFrame(step); else window.gapsDone = true;
+        };
+        requestAnimationFrame(step);
+      }, 1500);
+    });
+    await until(run, () => window.gapsDone, 'Variant', 60);
+    console.log(`PROBE ${name} ${await run(() => window.gaps.join(' '))}`);
+  }
   await go(url);
   await run(watch);
   await until(run, () => window.speedWatch.pictures > 0, 'Loading', 120);
