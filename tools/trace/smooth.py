@@ -329,7 +329,7 @@ class Smooth:
         return {k: float(v.detach()) for k, v in m.items()}
 
     # -------------------------------------------------------- new strands
-    def deconvolve(self, rgb, E0, iters=40):
+    def deconvolve(self, rgb, E0, iters=40, price=0.0005):
         """Sharp non-negative line drawing of what E0 does not explain yet."""
         cv, lt = self.canvas(CLIP), self.look_t
         p, tgt = cv.pad, rgb / 255
@@ -342,7 +342,7 @@ class Smooth:
             out = 1 - torch.exp(-E.clamp(min=1e-6) ** lt["contrast"]) - lt["offset"]
             out = torch.where((out < 0) & (tgt <= 0), tgt, out)
             out = soften(out, SOFT)
-            loss = ((out - tgt) ** 2).sum() + 0.0005 * L.clamp(min=0).sum()
+            loss = ((out - tgt) ** 2).sum() + price * L.clamp(min=0).sum()
             opt.zero_grad()
             loss.backward()
             opt.step()
@@ -350,15 +350,15 @@ class Smooth:
                 L.clamp_(min=0)
         return cv.crop(L.detach())
 
-    def add(self, max_strands, min_gain, tau, erase_r, min_len=8):
+    def add(self, max_strands, min_gain, tau, erase_r, lam=0.01, kappa=0.5, max_jump=53, min_len=8):
         with torch.no_grad():
             E0 = self.exposure(self.params(), 1, self.look_t)
         rgb = self.ref.rgb
         if self.keep is not None:                      # nothing to trace where hidden
             rgb = torch.where(self.keep, rgb, T.tonemap(E0, self.look_t))
         L = self.deconvolve(rgb, E0) * CLIP            # light per trace px of line
-        runs = I.trace(L, tau=tau, lam=0.01, max_strands=max_strands, min_gain=min_gain, erase_r=erase_r, min_len=min_len,
-                       max_jump=53)
+        runs = I.trace(L, tau=tau, lam=lam, kappa=kappa, max_strands=max_strands, min_gain=min_gain, erase_r=erase_r,
+                       min_len=min_len, max_jump=max_jump)
         n = 0
         Ln = L.numpy()
         for r in runs:
