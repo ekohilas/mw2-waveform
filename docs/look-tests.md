@@ -26,6 +26,7 @@ npm run test:look                   # about 2 minutes
 | a slice of a drawing against the whole one | a phone's close-up that differs from the full picture |
 | the story page's loading still against the first frame | a still left behind by new traces: run `npm run still` |
 | the story page at phone size | an opening picture that doesn't fit the width, or a close-up that doesn't cover the screen |
+| the story page's headings and numbers | one that stays hidden after a jump down the page, or that moves for a reader who asked for reduced motion |
 | the story page's loading text on a stalled download | a percentage or a list of downloads that doesn't match the bytes that have arrived, a list that a tap doesn't open and close, or a text that stays once they all have |
 | playback on a fake clock | wrong speed, skipped drawings, a broken loop |
 | story page playback on a fake clock | a picture drawn in one screen update instead of over two, or drawn again for every scroll step |
