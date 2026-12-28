@@ -2,7 +2,8 @@
 
 `tools/trace/smooth.py` gets the lines right: where they are, how wide and how
 bright. `tools/trace/finish.py` runs after it, leaves those lines where they are,
-and adds what still made the player look different from the clip.
+and adds what still made the player look different from the clip. At the end,
+`tools/trace/recolour.py` fits the colours again on a finer grid.
 
 ## What was different
 
@@ -15,7 +16,7 @@ and adds what still made the player look different from the clip.
 
 ## What is added per drawing
 
-* **A tint** for red and blue, as a grid with a cell every 4 px. The lines' light is
+* **A tint** for red and blue, as a grid with a cell every 2 px (4 px in finish.py). The lines' light is
   multiplied by it before the tonemap. It only colours light that is already there, so it
   can be coarse without blurring a line: video stores colour at half resolution
   for the same reason. It holds log2 of the gain in steps of a quarter, up to 1.25.
@@ -31,7 +32,7 @@ a wisp has only one control point per 20 px.
 
 ## In the player
 
-Compose reads the tint from a 240×135 texture that the sampler enlarges, one
+Compose reads the tint from a 480×270 texture that the sampler enlarges, one
 read per pixel. The haze passes work on three channels instead of one. There are no new
 passes. The bare-strands stage of the story page fades the tint in with the light.
 
@@ -63,7 +64,8 @@ passes. The bare-strands stage of the story page fades the tint in with the ligh
 
 ```
 .venv/bin/python -m tools.trace.smooth --all --jobs 4 --out /tmp/lines            # about 4 h on 4 CPU cores
-.venv/bin/python -m tools.trace.finish --all --jobs 4 --traces /tmp/lines --out out/traces   # about 1 h 40 min
+.venv/bin/python -m tools.trace.finish --all --jobs 4 --traces /tmp/lines --out /tmp/finished   # about 1 h 40 min
+.venv/bin/python -m tools.trace.recolour --all --jobs 4 --traces /tmp/finished --out out/traces   # about 15 min
 python3 tools/web/pack_traces.py
 npm run still && npm run test:look:update && npm run test:speed:update
 ```
