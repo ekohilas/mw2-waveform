@@ -17,15 +17,15 @@ const file = fs.readFileSync(input), start = 12 + file.readUInt32LE(8), meta = J
 
 // ---- what rounding does to the picture
 const level = (e) => 255 * (1 - Math.exp(-(Math.max(e, 1e-6) ** meta.look.contrast)));
-/** Green light r px from a line, on a little haze. Its width mixes three softer copies of each part of the line. A faint one has less of the sharp copy's glow. */
+/** Green light r px from a line, on a little haze. Its width mixes three softer copies of each part of the line.
+ *  A faint line glows less than this (glow_b). Counting that saves 70 kB, but moves almost every drawing a little away from the clip. */
 function light(b, u, r) {
   const share = [Math.max(1 - u, 0), 0, Math.max(u - 1, 0)];
   share[1] = 1 - share[0] - share[2];
   let e = 0.02;
   meta.look.sigma.forEach((s, k) => [0, ...meta.look.soft_sigma].forEach((soft, j) => {
     const S = Math.hypot(s, soft);
-    const glow = k && !j && b > 0 ? b / (b + (meta.look.glow_b ?? 0)) : 1;
-    e += b * meta.look.A[k][1] * share[j] * glow * s / S * Math.exp(-r * r / 2 / S / S);
+    e += b * meta.look.A[k][1] * share[j] * s / S * Math.exp(-r * r / 2 / S / S);
   }));
   return e;
 }
