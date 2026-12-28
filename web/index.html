@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>
 // Start the download before the modules arrive.
-window.tracesResponse = fetch('data/traces.bin?pr30');
+window.tracesResponse = fetch('data/traces.bin');
 window.tracesResponse.catch(() => {});           // reported by loadPack()
 </script>
 <link rel="modulepreload" href="webgl2/pack.js">
