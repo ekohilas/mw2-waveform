@@ -3,12 +3,13 @@
 // Passes per content frame (full-size buffers are the padded Hp x Wp canvas
 // of the Python Canvas, so geometry matches):
 //   splat    one point per arc-length sample, evaluated in the vertex shader
-//            -> SPLAT (r,g,b = mass of width layers 0,1,2); exact bilinear
-//            weights on 2x2 point sprites, additive float blending
+//            -> SPLAT (r,g,b = mass of width layers 0,1,2; a = the part of
+//            layer 0 that glows); exact bilinear weights on 2x2 point sprites,
+//            additive float blending
 //   wide     SPLAT.b summed in D x D bins, periodic blur by soft_sigma[1]
 //   soft     SPLAT.g summed in D1 x D1 bins, blur by hypot(soft_sigma[0],
 //            sigma_k), k = r,g,b: layer 1's pre-blur and line kernel in one
-//   line     SPLAT.r blurred by sigma_k                 -> K (into SPLAT)
+//   line     SPLAT.r blurred by sigma_0 and SPLAT.a by the wider sigma_k -> K (into SPLAT)
 //            (kernels wide enough for layer 1's bins are added to soft instead)
 //   haze     bicubic upsample, x axis only
 //   compose  crop, E_c = tint_c sum_k A_kc n_k (K_k + soft_k + wide) + haze_c (y axis), tonemap
@@ -28,6 +29,7 @@ const MAX_TAPS = 128;       // uniform array size of the blur shaders
 const TILE = 8;             // tile side in trace px
 const MAX_BIN = 16;         // largest bin side in trace px
 const SOFT_MIN = 2;         // layers 1 and 2 are binned while their blur stays >= this many bins
+const GLOW = 3;             // SPLAT channel that the wider line kernels blur; sigma_0 is never wide enough for bins
 
 // Instanced tile rectangles, in pixels of the padded canvas / uDiv.
 const VS_RECT = `#version 300 es
@@ -58,8 +60,9 @@ uniform isampler2D uIdx;     // segment of every IDX_STEP-th sample, + end
 uniform float uScale;
 uniform vec2 uOfs;           // (s - 1) / 2 + pad, less the left edge of the part drawn
 uniform vec2 uSize;
+uniform float uGlowB;        // brightness of a sharp stroke that has half of the glow
 flat out vec2 vPos;
-flat out vec3 vMass;
+flat out vec4 vMass;
 const int TW = ${TEX_W};
 ivec2 at(int i) { return ivec2(i % TW, i / TW); }
 void main() {
@@ -85,10 +88,10 @@ void main() {
              + (-6.0 * t2 + 6.0 * t) * B.y + (3.0 * t2 - 2.0 * t) * h * B.z;
   float px = A.x + t * h;
   float ds = sqrt(h * h + dydt * dydt + 1e-12) / float(n);
-  float m = mix(A.w, B.w, t) * ds;
+  float b = mix(A.w, B.w, t), m = b * ds;
   float us = mix(ua, ub, t);
   float w0 = max(1.0 - us, 0.0), w2 = max(us - 1.0, 0.0);
-  vMass = m * vec3(w0, 1.0 - w0 - w2, w2);
+  vMass = m * vec4(w0, 1.0 - w0 - w2, w2, w0 * b / max(b + uGlowB, 1e-9));
   vec2 pos = vec2(px, py) * uScale + uOfs;
   vPos = pos;
   // pixel i spans [i, i+1) in window coords; a 2-px point centred on
@@ -100,11 +103,11 @@ void main() {
 const FS_SPLAT = `#version 300 es
 precision highp float;
 flat in vec2 vPos;
-flat in vec3 vMass;
+flat in vec4 vMass;
 out vec4 o;
 void main() {
   vec2 w = max(1.0 - abs(gl_FragCoord.xy - 0.5 - vPos), 0.0);
-  o = vec4(vMass * (w.x * w.y), 0.0);
+  o = vMass * (w.x * w.y);
 }`;
 
 // Separable 1-D convolution. swz has one source channel for each kernel that
@@ -427,7 +430,7 @@ export class TraceRenderer {
    * playback doesn't stop for them at the first change of size.
    */
   warmUp() {
-    for (const swz of ['r', 'rr', 'gg', 'rg']) {
+    for (const swz of ['r', 'rr', 'ra', 'gg', 'rg']) {
       const key = `${swz}|none`;
       if (!this.blurProgs.has(key)) this.blursStarted.set(key, startProgram(this.gl, VS_RECT, blurShader(swz, 'none')));
     }
@@ -594,6 +597,7 @@ export class TraceRenderer {
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.up.idx.tex);
       gl.uniform1i(u.uIdx, 3);
       gl.uniform1f(u.uScale, s);
+      gl.uniform1f(u.uGlowB, look.glow_b ?? 0);
       gl.uniform2f(u.uOfs, ofsX, ofsY);
       gl.uniform2f(u.uSize, this.Wp, this.Hp);
       gl.enable(gl.BLEND);
@@ -621,7 +625,7 @@ export class TraceRenderer {
       this._blur(softT, soft, [0, 1], softTaps, each, rects(marks, softView, D1, SOFT), D1);
       if (glow) {
         const bins = this._low('glow', D1, gl.R16F);
-        this._down(bins, 0, rects(marks, whole, D1, STRANDS[0]), D1);
+        this._down(bins, GLOW, rects(marks, whole, D1, STRANDS[0]), D1);
         this._blur(bins, softT, [1, 0], glowTaps, one('r'), rects(marks, view(edge, edge + (radius(glowTaps) + 1) * D1), D1, SOFT_X), D1);
         this._blur(softT, soft, [0, 1], glowTaps, each, rects(marks, softView, D1, SOFT), D1, false, true);
       }
@@ -645,7 +649,7 @@ export class TraceRenderer {
     if (this.canvas.width !== this.W) this.canvas.width = this.W;
     if (this.canvas.height !== this.H) this.canvas.height = this.H;
     // ---- layer 0: sharp strands; K reuses SPLAT, which is done with
-    this._blur(T.splat, tmp, [1, 0], lineTaps, one('r'), rects(marks, view(0, radius(lineTaps)), 1, LINE_X));
+    this._blur(T.splat, tmp, [1, 0], lineTaps, 'raa'.slice(0, one('r').length), rects(marks, view(0, radius(lineTaps)), 1, LINE_X));
     this._blur(tmp, T.splat, [0, 1], lineTaps, each, rects(marks, view(0, 0), 1, LINE));
     mark('line');
     // ---- haze, x axis

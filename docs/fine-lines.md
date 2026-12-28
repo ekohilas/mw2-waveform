@@ -40,11 +40,44 @@ All 270 drawings by the web player at 1280×720, with the same colour step on bo
 | points in the heaviest drawing at 4K | 418,000 | 500,000 | |
 | download | 4.6 MB | 5.3 MB | |
 
-Since then the player samples lines less often at 4K (255,000 points), and the download is 4.8 MB: see
+Since then the player samples lines less often at 4K (255,000 points), and the download is
+smaller: see
 `docs/web-webgl2.md`.
 
 Every drawing got closer to the clip. The number of vertices is the same, because the
 fine lines have one every 4 px instead of every 2.
+
+## Less glow on faint lines
+
+Every line used to have the same shape: a thin core and a wider glow, which held almost
+half of its light. In the clip a faint line has hardly any glow, so the nets came out
+soft. With a glow fitted for every line separately, on 2 drawings, most lines wanted less
+of it. One rule for all lines does about as well on those two: a sharp line of brightness
+b gets the share `b / (b + glow_b)` of the glow. `glow_b` is 0.16; anything from 0.08 to
+0.3 fits about equally well.
+
+`tools/trace/relight.py` then fits the brightness of all lines again, and the place and
+width of the fine ones, because with less glow the old lines would be too dark. Results,
+measured like the table above, with the newest `recolour.py` on both sides:
+
+| | same glow | less glow on faint lines | clip |
+|---|---|---|---|
+| width of isolated faint lines at half their height, clip px | 2.68 | 2.36 | 2.31 |
+| difference from the clip, share of its light | 13.3 % | 12.1 % | 0 |
+| structure of the brightness (SSIM of the lit parts) | 0.942 | 0.954 | 1 |
+| breaks in thin lines | 7 | 5 | 0 |
+| likeness test (960×540) | 0.9811 | 0.9828 | 1 |
+| change from one drawing to the next | 2.59 | 2.61 | 2.72 |
+| flicker in faint parts | 1.72 | 1.72 | 1.79 |
+| download, before `docs/web-webgl2.md`'s better predictions | 5.3 MB | 5.6 MB | |
+
+Every drawing got closer to the clip. The player draws the glowing share into a channel
+that was empty, so there is no extra pass, and drawing takes as long as before.
+
+On 4 drawings (101, 165, 407, 461) `relight.py --hide` kept strips of the clip from this
+step. In the strips the difference from the clip fell from 16.6 to 16.1 %, compared with
+the same step without the rule, and in all four drawings. The lines themselves had been
+found with the strips visible, so this tests the rule, not the lines.
 
 ## Is it real, or copied noise?
 
@@ -66,6 +99,6 @@ difference from the clip didn't fall: a thin line that is one pixel off counts t
 
 ## What it still gets wrong
 
-* Fine lines have the same glow as thick ones, so the nets are softer than in the clip.
+* Fine lines are still slightly wider than in the clip (see above).
 * Some net lines are shorter than in the clip, or end where the clip's noise hides them.
 * Every drawing is still fitted on its own.

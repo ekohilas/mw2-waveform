@@ -222,11 +222,6 @@ class Detail(Finish):
         h = T.upsample(self.haze0 * torch.exp(self.strength), (math.ceil(T.TH / 8), T.TW // 8))
         return h * self.seen
 
-    def peaks(self):
-        """Green light in the middle of a line of b = 1, in each width layer."""
-        s, A = self.look_t["sigma"], self.look_t["A"][:, 1]
-        return [float((A * s / torch.sqrt(s ** 2 + w ** 2)).sum()) for w in (0.0, *self.look_t["soft_sigma"].tolist())]
-
     def find(self, hi, lo, min_len):
         """Trace the ridges in what is missing. Returns how many lines that adds."""
         with torch.no_grad():
@@ -239,7 +234,7 @@ class Detail(Finish):
         dE = (light(self.ref.rgb[1]).clamp(min=0) ** inv - light(out[1]).clamp(min=0) ** inv).numpy()
         dE = cv2.dilate(dE, np.ones((3, 3), np.uint8))
         level = cv2.GaussianBlur(np.maximum(self.ref.ly.numpy(), M.luma(out).numpy()), (0, 0), 1.5)
-        n, peak = 0, self.peaks()[0]
+        n, peak = 0, S.peaks(self.look_t)[0]
         keep = None if self.keep is None else self.keep.numpy()
         there = np.zeros(R.shape, np.uint8)
         for w in self.strands:
@@ -297,7 +292,7 @@ class Detail(Finish):
         """Keep only the parts of lines that change the picture by at least SEEN levels."""
         with torch.no_grad():
             E = self.exposure(self.params(), 1, self.look_t)[1].numpy()
-        peak = self.peaks()
+        peak = S.peaks(self.look_t)
         level = lambda e: 255 * (1 - np.exp(-np.maximum(e, 1e-6) ** float(self.look_t["contrast"])))
         out = []
         for w in self.strands:
