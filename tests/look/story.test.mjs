@@ -81,6 +81,30 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
   await page.close();
 });
 
+test('headings and numbers stay hidden until they are on screen, then arrive, also after a jump', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.goto(`${site.url}/web/index.html`);
+  const waiting = () => page.evaluate(() => document.querySelectorAll('.waiting').length);
+  await page.waitForFunction(() => document.querySelector('h1.arrive'));
+  assert.equal(await waiting(), await page.evaluate(() => document.querySelectorAll('h2, .figure').length), 'all below the opening screen wait');
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await page.waitForFunction(() => document.querySelector('footer h2.arrive:not(.waiting)'));
+  for (const i of [5, 1]) {                      // back up: these were jumped over
+    await page.evaluate((n) => document.querySelector(`section:nth-of-type(${n})`).scrollIntoView({ block: 'center' }), i);
+    await page.waitForFunction((n) => document.querySelectorAll(`section:nth-of-type(${n}) .arrive:not(.waiting)`).length === 2, i);
+  }
+  assert.equal(await page.evaluate(() => innerWidth), 390, 'the light on the headings does not widen the page');
+  await page.close();
+});
+
+test('with reduced motion, headings and numbers are there from the start', async () => {
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  await page.goto(`${site.url}/web/index.html`);
+  await page.waitForFunction(() => document.querySelector('footer h2[data-text]'));
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.waiting, .arrive').length), 0);
+  await page.close();
+});
+
 test('the loading text shows the share of the traces that has arrived, and a tap what is loading, then goes away', async () => {
   const traces = fs.readFileSync(path.join(ROOT, 'web/data/traces.bin'));
   const half = Math.ceil(traces.length / 2);
@@ -107,10 +131,11 @@ test('the loading text shows the share of the traces that has arrived, and a tap
 
     const list = page.locator('#items');
     assert.ok(!await list.isVisible(), 'the list is closed at first');
-    await page.touchscreen.tap(box.x + box.width / 2, box.y - 4);         // just above the text: the area to tap is larger
+    assert.ok(box.height >= 44, `the area to tap is ${box.height} px high`);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + 2);         // the edge counts too
     await list.waitFor();
     const size = (n) => (n / 1e6).toFixed(1), total = `${size(traces.length)} MB`;
-    assert.deepEqual(await list.locator('li').allInnerTexts().then((all) => all.map((t) => t.split(/\s*\n\s*/))),
+    assert.deepEqual(await list.locator('li').evaluateAll((all) => all.map((li) => [li.firstChild.textContent, li.querySelector('span').textContent])),
       [['Waveform lines', `${size(Math.floor(half / 1e5) * 1e5)} of ${total}`]]);
     const opened = await list.boundingBox();
     assert.ok(opened.x >= 0 && opened.x + opened.width <= 390, `the list is at ${JSON.stringify(opened)}, not all on screen`);
@@ -118,7 +143,7 @@ test('the loading text shows the share of the traces that has arrived, and a tap
 
     finish();
     await reads('Loading 100%');
-    assert.equal(await list.locator('span').innerText(), total, 'the open list follows the download');
+    assert.equal(await list.locator('span').textContent(), total, 'the open list follows the download');
     assert.ok(await list.isVisible(), 'the list stays while someone may be reading it');
     await page.locator('#loading').tap();
     await page.waitForSelector('#loading', { state: 'hidden' });

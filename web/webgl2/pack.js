@@ -3,6 +3,8 @@
 
 import { wholeTint } from './codec.js';
 
+const startWorker = () => new Worker(new URL('./codec.js', import.meta.url), { type: 'module' });
+
 /**
  * Fetch a pack and read it as it arrives. Resolves once the index is in; the
  * frames follow in order. The result has the index as `meta`, plus
@@ -11,8 +13,10 @@ import { wholeTint } from './codec.js';
  *   progress  arrived share of it, 0..1
  *   whole     promise for the end of it all
  * onProgress runs after every chunk, and when a frame is ready. `response` is what fetch() returned.
+ * `worker` runs codec.js. A page starts it along with the download: a browser may fetch the
+ * worker's script again, and behind the traces that would hold up the first picture.
  */
-export async function loadPack(response, onProgress = () => {}) {
+export async function loadPack(response, onProgress = () => {}, worker = startWorker()) {
   const res = await response;
   if (!res.ok) throw new Error(`fetch ${res.url}: ${res.status} (run tools/web/pack_traces.py)`);
   const reader = res.body.getReader();
@@ -44,6 +48,7 @@ export async function loadPack(response, onProgress = () => {}) {
   const pack = { meta, base, byC, progress: 0, size: 0, has: (c) => byC.get(c).ready === true };
   if (meta.dtype === 'f32') {                    // for comparisons only, so it needn't show before its end
     const last = meta.frames.at(-1), size = pack.size = base + last.off.tint + 2 * meta.tint[0] * meta.tint[1] * 4;
+    worker.terminate();
     pack.whole = collect(size).then(() => {
       pack.buf = buf.buffer;
       for (const fr of meta.frames) fr.ready = true;
@@ -55,10 +60,11 @@ export async function loadPack(response, onProgress = () => {}) {
   }
   if (meta.dtype !== 'coded') throw new Error(`unknown kind of trace pack (${meta.dtype}): run tools/web/pack_traces.py`);
   const size = pack.size = meta.frames.reduce((a, fr) => a + fr.size, base);
-  const worker = new Worker(new URL('./codec.js', import.meta.url), { type: 'module' });
   pack.whole = new Promise((resolve, reject) => {
     let next = 0;
-    worker.onerror = (e) => reject(new Error(`unpacking the traces failed: ${e.message || 'the worker did not start'}`));
+    const fail = (e) => reject(new Error(`unpacking the traces failed: ${e.message || 'the worker did not start'}`));
+    if (worker.failed) fail(worker.failed);      // before this module ran
+    worker.onerror = fail;
     worker.onmessage = ({ data }) => {
       const fr = meta.frames[next++];
       fr.data = data;
