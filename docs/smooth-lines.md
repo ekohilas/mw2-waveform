@@ -114,7 +114,8 @@ All 270 drawings, 1080p render without a codec, `tools/score.py`'s metrics at 96
   average, against 2.72 in the clip, and the two changes correlate at 0.97
   (17 pairs of neighbours).
 * **Missing pieces**: parts clearly lit in the clip and dark here cover 5,000 clip px over
-  all 270 drawings, against 55,000 in the first smooth lines.
+  all 270 drawings, against 23,000 in the first smooth lines. Thin or faint lines have 338 breaks, against 437, but 83 drawings
+  have more than before.
 * **Player**: 30 % more points than the first smooth lines, but faster frames, because the thinner
   kernels need fewer reads. The pack is 6.9 MB (was 5.3), 4.3 MB gzipped (was 3.3).
 * **Weakest drawings**: 459, 437 and 461 (fine SSIM 0.90–0.91), where the green smudge
