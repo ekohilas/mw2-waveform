@@ -121,6 +121,34 @@ export async function lookAt({ go, run, shoot }, url, places) {
   await go(url);
   await until(run, () => document.body.classList.contains('drawn'), 'Loading', 120);
   const out = [];
+  await run(() => {                              // PROBE
+    window.probe = {};
+    const tell = (k, v) => { window.probe[k] = String(v); };
+    for (const k of ['warn', 'error']) { const f = console[k]; console[k] = (...a) => { tell(k, a.join(' ')); f.apply(console, a); }; }
+    addEventListener('unhandledrejection', (e) => tell('rejection', e.reason));
+    (async () => {
+      tell('has', `${typeof VideoDecoder} ${navigator.userAgent}`);
+      const { readMp4 } = await import('./footage.js');
+      const files = { fresh: 'original.mp4', old: 'https://raw.githubusercontent.com/ekohilas/mw2-waveform/603ae1a/web/original.mp4' };
+      for (const [name, url] of Object.entries(files)) for (const fast of [true, false]) {
+        const key = `${name} ${fast}`, log = [];
+        try {
+          const { samples, config } = readMp4(await (await fetch(url)).arrayBuffer());
+          const { optimizeForLatency, ...plain } = config, use = fast ? config : plain;
+          log.push(config.codec, (await VideoDecoder.isConfigSupported(use)).supported);
+          let n = 0, ts = [];
+          const d = new VideoDecoder({ output: (f) => { n++; if (ts.length < 3) { ts.push(f.timestamp); document.createElement('canvas').getContext('2d').drawImage(f, 0, 0); } f.close(); }, error: (e) => log.push(`error ${e}`) });
+          d.configure(use);
+          let i = 0;
+          const feed = (m) => { while (i < m) { d.decode(new EncodedVideoChunk({ type: samples[i].key ? 'key' : 'delta', timestamp: Math.round(i * 33366.7), data: samples[i].data })); i++; } };
+          for (const m of [1, 8, 30]) { feed(m); await new Promise((r) => setTimeout(r, 1500)); log.push(`${m} in, ${n} out`); }
+          await d.flush(); log.push(`flushed ${n}`, `ts ${ts}`);
+        } catch (e) { log.push(`threw ${e}`); }
+        tell(key, log.join(', '));
+      }
+      tell('done', 1);
+    })().catch((e) => tell('failed', e));
+  });
   for (const at of places) {
     // In steps, as a reader would, so that what loads on approach gets to load.
     await run((to) => {
@@ -132,7 +160,7 @@ export async function lookAt({ go, run, shoot }, url, places) {
     const png = await shoot();
     const state = await run(() => {
       const c = document.querySelector('canvas');
-      return `canvas ${c.width}x${c.height}`;
+      return `canvas ${c.width}x${c.height} ${document.querySelector('.track')?.style.visibility} ${document.querySelector('.pane')?.style.transform} ${JSON.stringify(window.probe)}`;
     });
     out.push({ at, png, state });
   }

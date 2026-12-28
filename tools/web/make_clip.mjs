@@ -13,7 +13,7 @@ const out = path.join(root, 'web', 'original.mp4');
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', path.join(root, 'reference', 'teaser-waveform.mp4'), '-an',
   '-vf', 'select=not(mod(n\\,2)),setpts=N/(30000/1001)/TB', '-r', '30000/1001',
   '-c:v', 'libx264', '-preset', 'veryslow', '-tune', 'film', '-crf', '17', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
-  '-bf', '0', '-g', '30', '-keyint_min', '30', '-sc_threshold', '0',
+  '-bf', '0', '-refs', '1', '-g', '30', '-keyint_min', '30', '-sc_threshold', '0',
   '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
   '-map_metadata', '-1', '-movflags', '+faststart', out], { stdio: 'inherit' });
 console.log(`web/original.mp4: ${(fs.statSync(out).size / 1e6).toFixed(1)} MB`);

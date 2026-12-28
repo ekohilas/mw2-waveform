@@ -121,13 +121,12 @@ test('the clip keeps running next to the drawing, in step with it', async (t) =>
 
 test('the clip is fetched only after the traces', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  const order = [];
-  page.on('request', (r) => { if (/original\.mp4/.test(r.url())) order.push('clip asked for'); });
-  page.on('requestfinished', (r) => { if (/traces\.bin/.test(r.url())) order.push('traces done'); });
-  const asked = page.waitForRequest(/original\.mp4/);
   await page.goto(`${site.url}/web/index.html`);
-  await asked;
-  assert.deepEqual(order, ['traces done', 'clip asked for']);
+  const [traces, clip] = await (await page.waitForFunction(() => {
+    const found = [/traces\.bin/, /original\.mp4/].map((name) => performance.getEntriesByType('resource').find((e) => name.test(e.name)));
+    return found.every(Boolean) && found.map((e) => e.toJSON());
+  })).jsonValue();
+  assert.ok(clip.startTime >= traces.responseEnd, `asked for at ${clip.startTime} ms, and the traces were done at ${traces.responseEnd} ms`);
   await page.close();
 });
 
