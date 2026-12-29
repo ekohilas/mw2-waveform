@@ -148,6 +148,11 @@ const LABELS = { clip: ['Redrawn in 4K', 'Old video'], jagged: ['First version',
 const overs = { clip: $('original'), jagged: $('jagged'), soft: $('soft') };
 let clipReady = false;
 
+const tracing = () => state.trace < 1 || state.glow < 1;
+const laid = (name) => name !== 'clip' || (clipReady && state.veil > 0.999 && !tracing());
+/** Whether something hides the whole drawing. */
+const covered = () => ['clip', 'jagged', 'soft'].some((name) => state[name][0] < 0.001 && state[name][1] > 0.999 && laid(name));
+
 function place() {
   const { size, x, y, dim } = state, move = `translate(-50%, -50%) scale(${size / cover()}) translate(${(480 - x) / 9.6}%, ${(270 - y) / 5.4}%)`;
   stage.style.opacity = dim;
@@ -162,9 +167,8 @@ function place() {
     el.firstElementChild.style.transform = move;
     el.style.clipPath = `inset(0 ${100 * (1 - to)}% 0 ${100 * from}%)`;
     if (name === 'clip') {
-      // While it is traced, the clip shows through the drawing.
-      const tracing = from === 0;
-      el.style.mixBlendMode = tracing ? 'screen' : 'normal';
+      // While it is traced, the clip shows through the drawing. Otherwise it is shown as it is.
+      el.style.mixBlendMode = tracing() ? 'screen' : 'normal';
       el.style.opacity = state.veil;
       el.classList.toggle('pixels', size * 0.75 > 4);     // so large that its own pixels show
     }
@@ -231,9 +235,15 @@ async function start() {
   }
   function draw(d) {
     const p = wanted(d);
-    if (!renderer || !has(d) || same(shown, p)) return;
-    if (!same(ready, p)) prepare(p);
-    present();
+    if (!renderer || !has(d) || (shown && covered())) return;
+    if (!same(shown, p)) {
+      if (!same(ready, p)) prepare(p);
+      present();
+    } else if (state.loop && !paused && !ready) {
+      // A picture stays for two screen updates: do half the work for the next one in the second.
+      const next = d + direction > state.loop[1] ? state.loop[0] : Math.max(0, d + direction);
+      if (has(next)) prepare(wanted(next));
+    }
   }
 
   /** The drawing to show now, dt ms after the last. */
