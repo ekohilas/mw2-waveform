@@ -198,6 +198,9 @@ uniform sampler2D uLow;
 uniform sampler2D uHaze;
 uniform mat3 uM;          // E = uM * K   (uM[k][c] = A_kc * n_k)
 uniform vec3 uMsum;       // sum_k A_kc n_k
+uniform mat3 uM2;         // the same two to the right of uEdge, in pixels: half a picture in another light
+uniform vec3 uMsum2;
+uniform float uEdge;
 uniform sampler2D uTint;   // log2 of the red and blue gain of the strands' light, / uTintMax
 uniform float uTintMax;
 uniform vec2 uTintAt;     // left edge of the part drawn, width of the whole picture
@@ -234,7 +237,8 @@ void main() {
   ivec2 p = ivec2(x + uPad, y + uPad);
   ${lit ? 'vec3 K = texelFetch(uK, p, 0).rgb + up(uSoft, uD1, p);' : ''}
   vec2 t = textureLod(uTint, (vec2(x, y) + 0.5 + vec2(uTintAt.x, 0.0)) / vec2(uTintAt.y, uOut.y), 0.0).rg * uTintMax;
-  vec3 E = (${lit ? 'uM * K + ' : ''}uMsum * up(uLow, uD, p).r) * vec3(exp2(t.x), 1.0, exp2(t.y)) + haze(ivec2(x, y));
+  bool left = float(x) < uEdge;
+  vec3 E = (${lit ? '(left ? uM : uM2) * K + ' : ''}(left ? uMsum : uMsum2) * up(uLow, uD, p).r) * vec3(exp2(t.x), 1.0, exp2(t.y)) + haze(ivec2(x, y));
   vec3 v = clamp(255.0 * (1.0 - exp(-pow(max(E, 1e-6), vec3(uContrast))) - uOffset), 0.0, 255.0);
   o = vec4(floor(v + 0.5) / 255.0, 1.0);
 }`;
@@ -501,7 +505,8 @@ export class TraceRenderer {
     }
   }
 
-  /** Render one decoded content frame to the canvas. */
+  /** Render one decoded content frame to the canvas. With fr.right, { x, A }, the strands
+   *  right of x (960x540 px) are lit by that A instead of the look's. */
   render(fr) {
     const gl = this.gl;
     let query = null;
@@ -666,11 +671,15 @@ export class TraceRenderer {
 
     // ---- compose
     const n = look.sigma.map((sg) => Math.sqrt(2 * Math.PI) * s * sg * s);
-    const M = new Float32Array(9), Ms = [0, 0, 0];
-    for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) {
-      M[comp[k] * 3 + c] += look.A[k][c] * n[k];   // column k of uM = component k's RGB
-      Ms[c] += look.A[k][c] * n[k];
-    }
+    const matrix = (A) => {
+      const M = new Float32Array(9), Ms = [0, 0, 0];
+      for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) {
+        M[comp[k] * 3 + c] += A[k][c] * n[k];      // column k of uM = component k's RGB
+        Ms[c] += A[k][c] * n[k];
+      }
+      return [M, Ms];
+    };
+    const [M, Ms] = matrix(look.A), [M2, Ms2] = fr.right ? matrix(fr.right.A) : [M, Ms];
     // tiles that neither strand blur reaches skip those two layers, and need
     // drawing where the wide glow or the haze reaches; the rest is black
     const dim = dilate(wideAll, nc, nr, Math.ceil(D / tl), Math.ceil(D / tl));
@@ -696,6 +705,9 @@ export class TraceRenderer {
       gl.uniform1i(u.uK, 0); gl.uniform1i(u.uLow, 1); gl.uniform1i(u.uHaze, 2);
       gl.uniformMatrix3fv(u.uM, false, M);
       gl.uniform3f(u.uMsum, ...Ms);
+      gl.uniformMatrix3fv(u.uM2, false, M2);
+      gl.uniform3f(u.uMsum2, ...Ms2);
+      gl.uniform1f(u.uEdge, fr.right ? fr.right.x * s - this.x0 : 1e9);
       gl.uniform1f(u.uOffset, look.offset);
       gl.uniform1f(u.uContrast, look.contrast ?? 1);      // packs made before it had one
       gl.uniform1i(u.uPad, this.pad);
