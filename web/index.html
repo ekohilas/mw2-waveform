@@ -421,6 +421,7 @@ async function start() {
   let part = 'whole', first = null;              // first: { scale, ms } when it was first too slow
   let scale = 0, pack = null, playing = !calm, queued = false;
   let moving = false, shown = null, ready = null;   // pictures, see wanted(): on screen, and prepared for the next change
+  let held = 0;                                  // ms spent waiting for the clip
   let frame = 0, last = 0, clock = 0, direction = 1, ticks = -WARM_UP, spent = 0, slow = 0;
 
   const has = (i) => pack && pack.has(contentIndex(Math.min(LAST, i)));
@@ -542,6 +543,10 @@ async function start() {
     const dt = now - last;
     last = now;
     if (view.d !== null) { show(); restartTiming(); return; }     // stopped at a clue
+    // Next to the original, a slow device waits for the clip, so that both show the same picture.
+    const behind = view.inStep && view.original === 'part' && footage && shown && footage.shown !== (shown.c - 1) / 2;
+    held = behind ? held + dt : 0;
+    if (held > 0 && held < 5000) { showClip(); restartTiming(); return; }
     if (!advance(Math.min(dt, 1000))) return;
     if (!moving) { moving = true; performance.mark('playing'); }     // read by tests/phone
     if (++ticks > 0) spent += dt;

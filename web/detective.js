@@ -9,6 +9,7 @@
 //   glow, soft see stages.js
 //   lines      share of the drawing's lines that are there yet, 0..1
 //   dim        brightness
+//   inStep     wait for the original clip when it is late
 import { loud, busy, sound, outlines } from './case/evidence.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -171,6 +172,6 @@ export const scenes = {
     },
   },
   compare: {
-    look: (p) => ({ ...BASE, span: by(290, 560), from: steady(p, 0.03, 0.97, -0.5, 1), to: steady(p, 0.03, 0.97, 0, 1.5) }),
+    look: (p) => ({ ...BASE, inStep: true, span: by(290, 560), from: steady(p, 0.03, 0.97, -0.5, 1), to: steady(p, 0.03, 0.97, 0, 1.5) }),
   },
 };

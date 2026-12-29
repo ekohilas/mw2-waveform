@@ -150,6 +150,8 @@ export async function loadFootage(url, canvas, { onProgress, onFirst, onFail }) 
   }
 
   return {
+    /** The picture on the canvas. */
+    get shown() { return shown; },
     /** Show picture d, at once if it is decoded and otherwise when it is. */
     show(d) {
       if (d === wanted && decoder) return;
