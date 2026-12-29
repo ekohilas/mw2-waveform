@@ -5,7 +5,7 @@
 // start one without a tap. web/original.mp4 is made for this by
 // tools/web/make_clip.mjs: 270 pictures in order, each second starting afresh.
 
-import { download } from './webgl2/pack.js';
+import { download } from './webgl2/download.js';
 
 const AHEAD = 8;                                 // pictures being decoded or waiting to be shown
 const LATE = 3;                                  // show a picture that comes at most this much too late
