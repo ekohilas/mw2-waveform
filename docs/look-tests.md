@@ -25,7 +25,7 @@ npm run test:look                   # about 2 minutes
 | canvas size and 16:9 shape in three window sizes | stretching, or a wrong resolution |
 | a slice of a drawing against the whole one | a phone's close-up that differs from the full picture |
 | the story page's loading still against the first frame | a still left behind by new traces: run `npm run still` |
-| the story page at phone size | an opening picture that doesn't fit the width, or a close-up that doesn't cover the screen |
+| the story page at phone size | an ingredient that comes in at the wrong step, or a last picture that doesn't fit the width |
 | the window onto the original clip, on its way across the screen | a clip that doesn't lie exactly over the drawing |
 | the clip through a whole loop, and against the reference | a clip that stops, or shows another picture than the drawing next to it |
 | the story page's downloads | a clip that competes with the traces |

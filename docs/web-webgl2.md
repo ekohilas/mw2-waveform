@@ -23,27 +23,34 @@ On a push to `main`, `.github/workflows/deploy.yaml` publishes the story page
 (`web/index.html`) to GitHub Pages at <https://ekohilas.github.io/mw2-waveform/>,
 with the player at `webgl2/` below it. The story page draws its background with
 the same renderer, at the scale (1 to 4) that fits the screen and zoom, one step
-lower each time frames come too slowly. A phone held upright opens on the whole
-picture, at most in 1080p, and zooms in as the reader scrolls. From there only the
+lower each time frames come too slowly. On a phone held upright only the
 slice on screen is drawn (`setScale(s, width)`), which leaves room for 4K:
-1440×2160 instead of 3840×2160. While the traces load, and without WebGL2, the page
-shows `web/poster.jpg`, the first frame. `npm run still` writes it again; do that
-when the traces or the renderer change. In one section, a tall window
+1440×2160 instead of 3840×2160.
+
+The story builds one picture, drawing 421, up from a single line (`web/story.js`). Its data comes first and on
+its own, in `web/data/hero.bin` (33 kB, `pack_traces.py --traces` with a folder that holds just that drawing and `look.json`).
+`web/ingredients.js` makes the picture with only some of its lines, and with width, light, colour and haze
+in part of it. What comes in sweeps across from the left: per line point, except for light and colour, which
+the renderer can set differently on two sides of an edge (`fr.right`). The three close-ups in `web/story/` are drawn from the traces of commits
+`8d991e5` (jagged), `a3a9fe1` (soft) and `4891ddd` (crisp, and finished in colour) at 8 times 960×540, for x 460 to 740 and y 170 to 350.
+The sound is `reference/teaser-waveform-audio.mp4`, which the build puts next to the page; it is only fetched after a tap.
+
+In one section, a tall window
 onto the original clip, half as wide as the screen, moves across as the reader scrolls. The clip lies
 exactly over the drawing. `web/footage.js` decodes it picture by picture with
 WebCodecs, as the drawing asks for them, so the two are always in step and keep
 running where a phone doesn't let a `<video>` start by itself. Browsers without
 WebCodecs leave the window out. The page downloads the clip after the traces.
-`npm run clip` makes `web/original.mp4` from the clip in `reference/`.
+`npm run clip` makes `web/original.mp4` from the clip in `reference/`. Without WebGL2, the page
+shows `web/poster.jpg`, the first frame. `npm run still` writes it again; do that
+when the traces or the renderer change.
 The headings and big numbers are lit like
 the logo and the date at the end of the trailer. The numbers' mesh of lines,
 `web/mesh.webp`, is drawn by `npm run mesh`, not cut from the footage.
 `web/headings.js` makes them arrive as they scroll into view: headings are typed out
 like the text that opens a mission in the game, 30 ms a letter, and numbers flash
-white like the trailer's date. `web/stages.js` changes the
-decoded frame to show a stage of the re-creation (bare strands, light);
-the `data-` attributes on the page's sections say which stage each one shows. It
-also drops the strand parts that are off screen or black: a phone held upright
+white like the trailer's date. `web/stages.js`
+drops the strand parts that are off screen or black: a phone held upright
 shows about a quarter of the picture's width. The workflows come
 from `static-website-template`; only `.github/actions/build` is specific to
 this repo. PR previews on surge.sh run only if a `SURGE_TOKEN` secret is set.
