@@ -35,7 +35,8 @@ export async function* download(url, response, options = {}) {
         const part = await reader.read().catch(() => null);
         if (!part) break;
         if (part.done) return;
-        const fresh = part.value.subarray(Math.min(skip, part.value.length));
+        // Not always through subarray(): that made the JavaScript for each picture in Chrome 5 % slower afterwards.
+        const fresh = skip ? part.value.subarray(Math.min(skip, part.value.length)) : part.value;
         skip -= part.value.length - fresh.length;
         if (!fresh.length) continue;
         got += fresh.length;
