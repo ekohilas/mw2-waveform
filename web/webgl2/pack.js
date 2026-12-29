@@ -1,22 +1,35 @@
-// Loader for the binary written by tools/web/pack_traces.py, which describes it.
+// Loader for the files that tools/web/pack_traces.py writes. traces.bin is unpacked by a
+// worker (codec.js, which describes the coding); this file turns its curves into vertices.
+
+import { wholeTint } from './codec.js';
+
+const startWorker = () => new Worker(new URL('./codec.js', import.meta.url), { type: 'module' });
 
 /**
  * Fetch a pack and read it as it arrives. Resolves once the index is in; the
- * frames follow in order. The result has the decoder's `meta`, plus
- *   has(c)    whether content frame c has arrived
- *   progress  arrived share of the file, 0..1
- *   whole     promise for the end of the download
- * onProgress runs after every chunk. `response` is what fetch() returned.
+ * frames follow in order. The result has the index as `meta`, plus
+ *   has(c)    whether content frame c can be drawn
+ *   size      of the file, bytes
+ *   progress  arrived share of it, 0..1
+ *   whole     promise for the end of it all
+ * onProgress runs after every chunk, and when a frame is ready. `response` is what fetch() returned.
+ * `worker` runs codec.js. A page starts it along with the download: a browser may fetch the
+ * worker's script again, and behind the traces that would hold up the first picture.
  */
-export async function loadPack(response, onProgress = () => {}) {
+export async function loadPack(response, onProgress = () => {}, worker = startWorker()) {
   const res = await response;
   if (!res.ok) throw new Error(`fetch ${res.url}: ${res.status} (run tools/web/pack_traces.py)`);
   const reader = res.body.getReader();
-  let buf = new Uint8Array(1 << 18), got = 0, pack = null;
-  const read = async (until) => {
-    while (got < until()) {
-      const { done, value } = await reader.read();
-      if (done) throw new Error(`trace pack ends early, at ${got} bytes`);
+  let buf = new Uint8Array(1 << 16), got = 0, ended = false;
+  const read = async () => {
+    const { done, value } = await reader.read();
+    if (done) ended = true;
+    return value;
+  };
+  const collect = async (until) => {             // into buf
+    while (got < until) {
+      const value = await read();
+      if (ended) throw new Error(`trace pack ends early, at ${got} bytes`);
       if (got + value.length > buf.length) {
         const grown = new Uint8Array(Math.max(buf.length * 2, got + value.length));
         grown.set(buf.subarray(0, got));
@@ -24,47 +37,59 @@ export async function loadPack(response, onProgress = () => {}) {
       }
       buf.set(value, got);
       got += value.length;
-      if (pack) { pack.progress = got / pack.size; onProgress(pack); }
     }
   };
-  await read(() => 12);
-  const start = 12 + new DataView(buf.buffer).getUint32(8, true);
-  await read(() => start);
-  pack = parsePack(buf.buffer);
-  pack.has = (c) => got >= pack.byC.get(c).end;
-  if (buf.length < pack.size) {              // the index gives the file size: allocate once
-    const full = new Uint8Array(pack.size);
-    full.set(buf.subarray(0, got));
-    buf = full;
-    pack.buf = buf.buffer;
+  await collect(12);
+  if (String.fromCharCode(...buf.subarray(0, 4)) !== 'MW2T') throw new Error('not a trace pack');
+  const base = 12 + new DataView(buf.buffer).getUint32(8, true);
+  await collect(base);
+  const meta = JSON.parse(new TextDecoder().decode(buf.subarray(12, base)));
+  const byC = new Map(meta.frames.map((fr) => [fr.c, fr]));
+  const pack = { meta, base, byC, progress: 0, size: 0, has: (c) => byC.get(c).ready === true };
+  if (meta.dtype === 'f32') {                    // for comparisons only, so it needn't show before its end
+    const last = meta.frames.at(-1), size = pack.size = base + last.off.tint + 2 * meta.tint[0] * meta.tint[1] * 4;
+    worker.terminate();
+    pack.whole = collect(size).then(() => {
+      pack.buf = buf.buffer;
+      for (const fr of meta.frames) fr.ready = true;
+      pack.progress = 1;
+      onProgress(pack);
+      return pack;
+    });
+    return pack;
   }
-  pack.progress = got / pack.size;
-  pack.whole = read(() => pack.size).then(() => pack);
-  onProgress(pack);
+  if (meta.dtype !== 'coded') throw new Error(`unknown kind of trace pack (${meta.dtype}): run tools/web/pack_traces.py`);
+  const size = pack.size = meta.frames.reduce((a, fr) => a + fr.size, base);
+  pack.whole = new Promise((resolve, reject) => {
+    let next = 0;
+    const fail = (e) => reject(new Error(`unpacking the traces failed: ${e.message || 'the worker did not start'}`));
+    if (worker.failed) fail(worker.failed);      // before this module ran
+    worker.onerror = fail;
+    worker.onmessage = ({ data }) => {
+      const fr = meta.frames[next++];
+      fr.data = data;
+      fr.ready = true;
+      onProgress(pack);
+      if (next === meta.frames.length) { worker.terminate(); resolve(pack); }
+    };
+    const pass = (bytes) => {
+      pack.progress = got / size;
+      worker.postMessage(bytes, [bytes.buffer]);
+      onProgress(pack);
+    };
+    (async () => {
+      worker.postMessage({ meta });
+      pass(buf.slice(base, got));
+      while (got < size) {
+        const value = await read();
+        if (ended) throw new Error(`trace pack ends early, at ${got} bytes`);
+        got += value.length;
+        pass(value);
+      }
+    })().catch(reject);
+  });
+  pack.whole.catch(() => worker.terminate());    // reported where it is awaited
   return pack;
-}
-
-export function parsePack(buf) {
-  const dv = new DataView(buf);
-  const magic = String.fromCharCode(...new Uint8Array(buf, 0, 4));
-  if (magic !== 'MW2T') throw new Error('not a trace pack');
-  const jsonLen = dv.getUint32(8, true);
-  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, jsonLen)));
-  if (meta.dtype !== 'curves' && meta.dtype !== 'f32') throw new Error(`unknown kind of trace pack (${meta.dtype}): run tools/web/pack_traces.py`);
-  const base = 12 + jsonLen;
-  const byC = new Map();
-  let size = base;
-  for (const fr of meta.frames) {
-    if (meta.dtype === 'curves') {
-      fr.start = size;
-      size += fr.size;
-    } else {
-      size = base + fr.off.tint + 2 * meta.tint[0] * meta.tint[1] * 4;    // tint is a frame's last array
-    }
-    fr.end = size;
-    byC.set(fr.c, fr);
-  }
-  return { meta, buf, base, byC, size };
 }
 
 const kept = {};
@@ -72,22 +97,6 @@ const kept = {};
 function scratch(name, n) {
   if (!kept[name] || kept[name].length < n) kept[name] = new Float64Array(Math.max(n, 8192));
   return kept[name];
-}
-
-/** Undo fold() of pack_traces.py for each strand: n[k] numbers whose
- *  differences, or differences of differences (order 2), were stored. */
-function unfold(low, high, n, order, name) {
-  const out = scratch(name, low.length);
-  for (let k = 0, i = 0; k < n.length; k++) {
-    let v = 0, d = 0;
-    for (const end = i + n[k]; i < end; i++) {
-      const z = low[i] | high[i] << 8, e = z >> 1 ^ -(z & 1);
-      d = order === 2 ? d + e : e;
-      v += d;
-      out[i] = v &= 0xffff;
-    }
-  }
-  return out;
 }
 
 const W = new Float64Array(4);
@@ -132,20 +141,22 @@ function enlarger(a, b) {
   return e;
 }
 
-/** The haze grid (gh x gw) enlarged to h x w; 0 outside rows r0..r1. */
-function enlargeHaze(grid, gh, gw, h, w, [r0, r1]) {
-  const out = new Float32Array(h * w);
+/** Three haze grids (gh x gw) enlarged to h x w, as the RGBA light that the renderer takes; 0 outside rows r0..r1. */
+function enlargeHaze(grid, gh, gw, h, w, [r0, r1], gain) {
+  const out = new Float32Array(4 * h * w);
   if (r0 === r1) return out;
-  const { at: xa, w: xw } = enlarger(gw, w), { at: ya, w: yw } = enlarger(gh, h);
-  const wide = scratch('wide', gh * w);
-  for (let r = ya[4 * r0]; r <= ya[4 * r1 - 1]; r++) for (let i = 0, k = 0, g = r * gw, o = r * w; i < w; i++, k += 4) {
-    wide[o + i] = xw[k] * grid[g + xa[k]] + xw[k + 1] * grid[g + xa[k + 1]] + xw[k + 2] * grid[g + xa[k + 2]] + xw[k + 3] * grid[g + xa[k + 3]];
-  }
-  for (let r = r0; r < r1; r++) {
-    const k = 4 * r, a = ya[k] * w, b = ya[k + 1] * w, c = ya[k + 2] * w, d = ya[k + 3] * w, wa = yw[k], wb = yw[k + 1], wc = yw[k + 2], wd = yw[k + 3];
-    for (let i = 0, o = r * w; i < w; i++) {
-      const v = wa * wide[a + i] + wb * wide[b + i] + wc * wide[c + i] + wd * wide[d + i];
-      out[o + i] = v > 0 ? v : 0;
+  const { at: xa, w: xw } = enlarger(gw, w), { at: ya, w: yw } = enlarger(gh, h), wide = scratch('wide', gh * w);
+  for (let c = 0; c < 3; c++) {
+    const plane = c * gh * gw, unit = gain[c];
+    for (let r = ya[4 * r0]; r <= ya[4 * r1 - 1]; r++) for (let i = 0, k = 0, g = plane + r * gw, o = r * w; i < w; i++, k += 4) {
+      wide[o + i] = xw[k] * grid[g + xa[k]] + xw[k + 1] * grid[g + xa[k + 1]] + xw[k + 2] * grid[g + xa[k + 2]] + xw[k + 3] * grid[g + xa[k + 3]];
+    }
+    for (let r = r0; r < r1; r++) {
+      const k = 4 * r, a = ya[k] * w, b = ya[k + 1] * w, c1 = ya[k + 2] * w, d = ya[k + 3] * w, wa = yw[k] * unit, wb = yw[k + 1] * unit, wc = yw[k + 2] * unit, wd = yw[k + 3] * unit;
+      for (let i = 0, o = 4 * r * w + c; i < w; i++, o += 4) {
+        const v = wa * wide[a + i] + wb * wide[b + i] + wc * wide[c1 + i] + wd * wide[d + i];
+        out[o] = v > 0 ? v : 0;
+      }
     }
   }
   return out;
@@ -165,18 +176,10 @@ function pairTint(planes, scale) {
   return out;
 }
 
-function decodeCurves({ meta, buf }, fr) {
-  const S = fr.n_strands, table = new Uint16Array(buf.slice(fr.start, fr.start + 8 * S));
-  const lens = Uint32Array.from(table.subarray(0, S)), n = table.subarray(S, 2 * S), m = table.subarray(2 * S, 3 * S), skip = table.subarray(3 * S);
-  const N = n.reduce((a, v) => a + v, 0), total = lens.reduce((a, v) => a + v, 0);
-  const [gh, gw] = fr.haze || meta.haze, [h, w] = fr.haze_shape || meta.haze_shape;
-  let at = fr.start + 8 * S;
-  const bytes = (count) => { at += count; return new Uint8Array(buf, at - count, count); };
-  const x0 = bytes(N), y0 = bytes(N), b0 = bytes(N), cu = bytes(N), h0 = bytes(3 * gh * gw), [th, tw] = meta.tint;
-  const tint = pairTint(new Int8Array(buf, at, 2 * th * tw), 1);
-  at += 2 * th * tw;
-  const cx = unfold(x0, bytes(N), n, 1, 'x'), cy = unfold(y0, bytes(N), n, 2, 'y'), cb = unfold(b0, bytes(N), n, 2, 'b'), h1 = bytes(3 * gh * gw);
-
+function decodeCurves({ meta }, fr) {
+  const { n, lens, m, skip, x: cx, y: cy, b: cb, u: cu, haze, tint } = fr.data, S = n.length;
+  const total = lens.reduce((a, v) => a + v, 0);
+  const [gh, gw] = fr.haze || meta.haze, [h, w] = fr.haze_shape || meta.haze_shape, [th, tw] = meta.tint;
   const x = new Float32Array(total), y = new Float32Array(total), b = new Float32Array(total), u = new Float32Array(total);
   const pos = 1 / meta.q_scale, off = meta.q_off, light = 1 / meta.b_scale, width = 2 / 255;
   for (let k = 0, c = 0, i = 0; k < S; c += n[k++]) {
@@ -194,6 +197,12 @@ function decodeCurves({ meta, buf }, fr) {
         const t = s - j, q = 1 - t;
         w0 = q * q * q / 6; w3 = t * t * t / 6;
         w1 = 2 / 3 - t * t * (1 - t / 2); w2 = 1 - w0 - w1 - w3;
+      } else if (n[k] > 6) {                     // the first two spans, and the last two mirrored
+        const back = j > 1, i0 = back ? last - j : j, t = back ? j + 1 - s : s - j, q = 1 - t, t2 = t * t, t3 = t2 * t;
+        if (i0) { w0 = q * q * q / 4; w2 = (1 + 3 * t + 3 * t2 - 3 * t3) / 6; } else { w0 = q * q * q; w2 = 1.5 * t2 - 11 / 12 * t3; }
+        w3 = t3 / 6;
+        w1 = 1 - w0 - w2 - w3;
+        if (back) { let v = w0; w0 = w3; w3 = v; v = w1; w1 = w2; w2 = v; }
       } else {
         weights(s, j, n[k]);
         w0 = W[0]; w1 = W[1]; w2 = W[2]; w3 = W[3];
@@ -205,13 +214,8 @@ function decodeCurves({ meta, buf }, fr) {
     }
   }
   const look = { ...meta.look, ...fr.look };
-  const grid = scratch('grid', gh * gw), dark = 1 / meta.haze_scale;
-  const planes = [0, 1, 2].map((k) => {
-    for (let i = 0, j = k * gh * gw; i < gh * gw; i++, j++) grid[i] = (h0[j] | h1[j] << 8) * dark;
-    return enlargeHaze(grid, gh, gw, h, w, fr.haze_rows);
-  });
-  return { c: fr.c, lens, x, y, b, u, haze: colourHaze(planes, look.haze_rgb), hazeW: w, hazeH: h, hazeRows: fr.haze_rows,
-    tint, tintW: tw, tintH: th, tintSteps: meta.tint_steps, look };
+  return { c: fr.c, lens, x, y, b, u, haze: enlargeHaze(haze, gh, gw, h, w, fr.haze_rows, look.haze_rgb.map((v) => v / meta.haze_scale)), hazeW: w, hazeH: h, hazeRows: fr.haze_rows,
+    tint: wholeTint(th, tw, tint, new Int8Array(2 * th * tw)), tintW: tw, tintH: th, tintSteps: meta.tint_steps, look };
 }
 
 /** Decoded strand arrays (Float32Array x, y, b, u; Uint32Array lens), haze (RGBA light
@@ -220,7 +224,7 @@ export function decodeFrame(pack, c) {
   const { meta, buf, base } = pack;
   const fr = pack.byC.get(c);
   if (!fr) return null;
-  if (meta.dtype === 'curves') return decodeCurves(pack, fr);
+  if (meta.dtype === 'coded') return decodeCurves(pack, fr);
   const [h, w] = fr.haze_shape, f32 = (name, n) => new Float32Array(buf, base + fr.off[name], n);
   const [x, y, b, u] = ['x', 'y', 'b', 'u'].map((k) => f32(k, fr.n_verts));
   const [th, tw] = meta.tint, hz = f32('haze', 3 * h * w);
