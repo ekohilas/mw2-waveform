@@ -78,6 +78,7 @@ test('the window onto the original clip moves from left to right, over the same 
         return { left: box('.pane').left, right: box('.pane').right, apart: Math.max(...['left', 'top', 'width', 'height'].map((k) => Math.abs(a[k] - b[k]))) };
       });
       assert.ok(apart < 1, `at ${share} the clip is ${apart} px off the drawing`);
+      assert.ok(Math.abs(right - left - viewport.width / 2) < 1, `the window is ${right - left} px wide on a ${viewport.width} px screen`);
       assert.ok(left > last, `at ${share} the window is at ${left} px, after ${last} px`);
       if (share === 0.02) assert.ok(right < 0, 'it comes in from outside the screen');
       if (share === 0.98) assert.ok(left > viewport.width, 'it leaves the screen');
@@ -178,7 +179,7 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
   const page = await open(t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await page.clock.install({ time: 0 });
   await page.goto(`${site.url}/web/index.html`);
-  await page.waitForFunction(() => !document.getElementById('play').hidden);
+  await page.waitForSelector('#loading', { state: 'hidden' });           // all unpacked: until then it may have to wait for pictures
   await page.clock.pauseAt(600_000);             // or real time would pass as well, more of it on a busy machine
   // Only note what the page asks for, and when. The clock ticks every 16 ms.
   await page.evaluate(async () => {
