@@ -118,7 +118,8 @@ compare only within this table):
 .venv/bin/python -m tools.trace.relight --all --jobs 4 --traces /tmp/detailed --out /tmp/relit      # about 1 h, see fine-lines.md
 .venv/bin/python -m tools.trace.recolour --all --jobs 4 --traces /tmp/relit --out /tmp/coloured   # about 25 min
 .venv/bin/python -m tools.trace.falsebrown --out /tmp/clip-green.mkv                              # about 1 min
-.venv/bin/python -m tools.trace.recolour --all --jobs 4 --keep-lines --clip /tmp/clip-green.mkv --traces /tmp/coloured --out out/traces   # about 10 min
+.venv/bin/python -m tools.trace.recolour --all --jobs 4 --keep-lines --clip /tmp/clip-green.mkv --traces /tmp/coloured --out /tmp/green   # about 10 min
+# then noise.py, tidy.py, evencolour.py and recolour.py: see copied-damage.md, which writes out/traces
 python3 tools/web/pack_traces.py
 npm run still && npm run test:look:update && npm run test:speed:update
 ```

@@ -11,12 +11,12 @@ level when it reads the lossless pack.
 ```
 python3 -m http.server 8000                   # from the repo root
 # open http://localhost:8000/web/webgl2/
-python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (5.0 MB, needs numpy and node)
+python3 tools/web/pack_traces.py              # only if out/traces/ changed -> web/data/traces.bin (4.2 MB, needs numpy and node)
 python3 tools/web/pack_traces.py --float32    # optional pack of every vertex, no rounding -> web/data/traces_f32.bin (37 MB)
 ```
 
 `web/data/traces.bin` is committed, so there is no build step. Re-pack and
-commit it only when `out/traces/` changes: each version adds about 5 MB to
+commit it only when `out/traces/` changes: each version adds about 4 MB to
 the history. The rest of `web/data/` is gitignored.
 
 On a push to `main`, `.github/workflows/deploy.yaml` publishes the story page
@@ -110,9 +110,10 @@ connection with the traces and hold up the first picture.
 | and with the fine lines (`docs/fine-lines.md`) | 5.3 MB |
 | and with their brightness fitted for less glow (`relight.py`) | 5.6 MB |
 | the same, with better predictions | 5.1 MB |
-| **and without false brown (`falsebrown.py`)** | **5.0 MB** |
+| and without false brown (`falsebrown.py`) | 5.0 MB |
+| **and without copied compression damage (`docs/copied-damage.md`)** | **4.2 MB** |
 
-Of the 5.0 MB, the curves take 4.0, the tint 0.9 and the haze 0.1.
+Of the 5.0 MB before that last step, the curves take 4.0, the tint 0.9 and the haze 0.1.
 
 - **Precision:** against drawings from the unrounded traces, a lit pixel is off by 0.26 to 0.30 of
   255 levels on average, and by at most 7, in 17 pictures at three sizes. With the same
