@@ -24,6 +24,7 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 <link rel="modulepreload" href="loading.js">
 <link rel="modulepreload" href="rules.js">
 <link rel="modulepreload" href="sound.js">
+<script type="module" src="headings.js"></script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Science Gothic is a free revival of Bank Gothic, the typeface of the Modern Warfare 2 logo. Sofia Sans Semi Condensed stands in for ITC Conduit, the one in its menus.
      The widths, weights and spacings below are fitted to MyFonts' own pictures of Bank Gothic Medium and ITC Conduit Regular.
@@ -73,27 +74,36 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   h1 { font-size: clamp(24px, 4vw, 52px); }
   h2 { font-size: clamp(22px, 2.6vw, 32px); }
   @media (min-width: 1000px) { h1 { --scan: 6px; } }
-  /* Copies of the text, which the script puts in data-text: ::before is the light behind it, ::after the flash it arrives in. */
-  [data-text]::before, [data-text]::after { content: attr(data-text); content: attr(data-text) / ""; position: absolute; inset: 0; color: transparent; pointer-events: none; }
+  /* Copies of the text, which headings.js puts in data-text: ::before is the light behind it, ::after the flash a number arrives in. */
+  [data-text]::before, .figure[data-text]::after { content: attr(data-text); content: attr(data-text) / ""; position: absolute; inset: 0; color: transparent; pointer-events: none; }
   [data-text]::before { z-index: -1; }
-  [data-text]::after { opacity: 0; }
   /* The streaks that trail off both ends of the logo: the text smeared sideways, seen through scan lines. */
   :is(h1, h2)[data-text]::before { inset: -.35em -2em; padding: .35em 2em;
     text-shadow: 0 0 .3em #6fc957, -.35em 0 .3em #5fae4a99, .35em 0 .3em #5fae4a99, -.8em 0 .35em #7f9f7566, .8em 0 .35em #7f9f7566, -1.3em 0 .4em #7f927a40, 1.3em 0 .4em #7f927a40;
     -webkit-mask: repeating-linear-gradient(#000 0 calc(var(--scan) / 2), #0000 0 var(--scan)); mask: repeating-linear-gradient(#000 0 calc(var(--scan) / 2), #0000 0 var(--scan)); }
-  :is(h1, h2)[data-text]::after { color: #fff; text-shadow: 0 0 .08em #fff, 0 0 .16em #fff, 0 0 .3em #d8ffc4, 0 0 .5em #6fe03c, 0 0 .9em #3fae1c; }
   /* Numbers: the trailer's date, filled with a mesh of lines (npm run mesh). */
   .figure { font-size: clamp(44px, 7.5vw, 88px); font-weight: 600; font-stretch: 125%; letter-spacing: .06em; margin: 28px 0 -.1em; padding-bottom: .1em;   /* room for a comma */
             width: fit-content; color: transparent; background: #84a848 url(mesh.webp) var(--mesh, 0) 0 / auto 100%; -webkit-background-clip: text; background-clip: text; }
   .figure[data-text]::before { text-shadow: 0 0 .03em #58a52c, 0 0 .08em #3d8f1c, 0 0 .18em #1f5a0d; }
-  .figure[data-text]::after { color: #fff; text-shadow: 0 0 .05em #fff, 0 0 .14em #ffffff80; }
+  .figure[data-text]::after { opacity: 0; color: #fff; text-shadow: 0 0 .05em #fff, 0 0 .14em #ffffff80; }
   section:nth-of-type(2n) .figure { --mesh: 40%; }
   section:nth-of-type(3n) .figure { --mesh: 85%; }
-  /* Headings appear overexposed and cool down. Numbers appear in solid white, which gives way to the mesh. */
   .waiting { opacity: 0; }   /* not visibility, which would hide them from screen readers too */
-  .arrive::after { animation: cool 1.5s ease-out; }
+  /* Headings are typed out in the game's pale green, the letter being typed in white, and then turn white (headings.js). */
+  .typing { color: #cfc; }
+  .typing::before, .typing b { opacity: 0; }
+  .typing b { position: relative; font-weight: inherit; }
+  .typing .typed, .typing [data-glyph] { opacity: 1; }
+  .typing [data-glyph] { color: transparent; text-shadow: none; }
+  .typing [data-glyph]::after { content: attr(data-glyph); position: absolute; left: 50%; transform: translateX(-50%); color: #fff; text-shadow: 0 0 .08em #fff, 0 0 .3em #d8ffc4, 0 0 .5em #6fe03c; }
+  .cooling { animation: cool .7s linear; }
+  .cooling::before { animation: glow .7s linear; }
+  @keyframes cool { from { color: #cfc; } }
+  @keyframes glow { from { opacity: 0; } }
+  /* Keeps the opening heading from showing before it is typed, but not for long if the script is late. */
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) { h1:not(.arrive, .passed) { animation: glow 0s 2s backwards; } }
+  /* Numbers appear in solid white, which gives way to the mesh. */
   .figure.arrive::after { animation: settle .85s linear; }
-  @keyframes cool { 0%, 20% { opacity: 1; } }
   @keyframes settle { 0%, 40% { opacity: 1; } }
   @media (forced-colors: active) { .figure { color: CanvasText; background: none; } [data-text]::before, [data-text]::after { content: none; } }
   p { margin: 16px 0 0; color: var(--game); }
@@ -123,13 +133,15 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   .cap .figure + p { margin-top: 6px; }
   .cap .figure + p + h2 { margin-top: 14px; }
   .cap h2 + p { margin-top: 10px; }
-  .still .cap { opacity: 1; position: static; margin: 0 var(--gutter) 32px; }
+  .still .cap { opacity: 1 !important; visibility: visible !important; position: static; margin: 0 var(--gutter) 32px; }
+  .still .cap::before { content: none; }
   .still .caps { position: static; height: auto; }
   .still .beat { height: auto; padding: 20vh 0; }
   .still :is(#ink, #strip, #sound, #start, .eye) { display: none; }
   /* What is drawn on top of the waveform: white is the sound. */
   #ink { position: fixed; inset: 0 0 auto; width: 100%; height: 100vh; height: 100lvh; pointer-events: none; fill: none; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
   #ink text { fill: #fff; stroke: none; font: 500 16px/1 var(--text); text-transform: uppercase; }
+  #ring { stroke: #d9ffc0; stroke-width: 1.5; }
   #formula { stroke-width: 3; }
   #ink .lines { stroke: var(--lit); }
   #ink text.lines { fill: var(--lit); stroke: none; }
@@ -142,7 +154,6 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   #strip svg + svg { opacity: .95; }
   #strip i { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; }
   #strip i::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--lit); }
-  header :is(h1, p) { max-width: 760px; }
   @media (max-width: 600px) { #bar { flex-wrap: wrap; justify-content: flex-end; gap: 8px; } #strip { flex: 0 0 100%; height: 32px; } .cap { bottom: 128px; } }
   footer { padding-top: 60vh; padding-bottom: 120px; }
   footer p { max-width: 640px; }
@@ -174,6 +185,9 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   <img src="poster.jpg" alt="" fetchpriority="high">
   <canvas id="c"></canvas>
 </div></div>
+<img class="eye" src="eye-original.webp" width="1040" height="880" alt="" fetchpriority="low">
+<img class="eye" src="eye-jagged.webp" width="1040" height="880" alt="" fetchpriority="low">
+<img class="eye" src="eye-soft.webp" width="1040" height="880" alt="" fetchpriority="low">
 <svg id="ink" aria-hidden="true">
   <path id="scope" opacity="0"/>
   <path id="lens" opacity="0"/>
@@ -182,50 +196,47 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   <g id="plot" opacity="0"><path class="lines"/><path/><line/><text>Loudness of the sound</text><text class="lines">Height of the lines</text></g>
   <g id="cut" opacity="0"><line class="lines"/><text text-anchor="end"></text><text></text></g>
 </svg>
-<img class="eye" src="eye-original.webp" width="1040" height="880" alt="" fetchpriority="low">
-<img class="eye" src="eye-jagged.webp" width="1040" height="880" alt="" fetchpriority="low">
-<img class="eye" src="eye-soft.webp" width="1040" height="880" alt="" fetchpriority="low">
 <main>
   <header>
     <h1>Turn the sound up</h1>
-    <p>Nine seconds of glowing lines, from the teaser for the video game Modern Warfare 2. Redrawn from scratch, sharp enough for a 4K screen.</p>
+    <p>Nine seconds of glowing green light from a 2009 video, a <a href="https://www.youtube.com/watch?v=iXEQTZEizaQ">teaser for a game</a>. We wanted it sharp on today’s screens.</p>
     <button id="start" hidden>Play with sound</button>
   </header>
-  <!-- data-loop: the part of the clip that plays meanwhile, in seconds. data-at: the x that is in the middle. data-tall: the zoom on an upright phone, where 1 shows the whole width. -->
-  <section class="beat long" data-name="why" data-zoom="4" data-at="585" data-tall="9" data-loop="6.99 6.99"><div class="caps">
-    <div class="cap"><h2>The original is a small video</h2><p>Made for the screens of its day. Up close, the lines turn to mush.</p></div>
-    <div class="cap"><h2>The goal: this, not that</h2><p>Enlarging a video can’t add what isn’t there. Every line has to be drawn again.</p></div>
+  <!-- data-loop: the part of the clip that plays meanwhile, in seconds. data-still: what a paused page shows of it. data-at: the x that is in the middle. data-tall: the zoom on an upright phone, where 1 shows the whole width. -->
+  <section class="beat long" data-name="why" data-zoom="4" data-at="585" data-tall="9" data-loop="7.03 7.03"><div class="caps">
+    <div class="cap"><h2>The video is too small</h2><p>A 4K screen has nine times as many dots as this 2009 video. Up close, the lines turn to mush.</p></div>
+    <div class="cap"><h2>So draw it again</h2><p>Enlarging can’t bring back detail that was never saved. Every line has to be found and redrawn.</p></div>
   </div></section>
-  <section class="beat" data-name="hard" data-zoom="1.25" data-tall="2" data-glow="0"><div class="caps">
-    <div class="cap"><h2>Nobody left a recipe</h2><p>All there is to go on is the video: 270 pictures, about 400 strands in each, all new 30 times a second.</p></div>
+  <section class="beat" data-name="hard" data-zoom="2" data-tall="4" data-glow="0.2"><div class="caps">
+    <div class="cap"><div class="figure">112,000</div><p>lines to find</p><h2>And no recipe</h2><p>About 400 tangled lines in a picture, 270 pictures. The video is all there is to go on.</p></div>
   </div></section>
   <section class="beat" data-name="scope" data-tall="1.5"><div class="caps">
-    <div class="cap"><h2>Is the sound the recipe?</h2><p>The lines jump with the soundtrack. If it drew them once, it could draw them again, at any size.</p></div>
-    <div class="cap"><h2>Look and listen</h2><p>Voices, then one loud ding. White is the sound. Green is the picture.</p></div>
+    <div class="cap"><h2>A shortcut?</h2><p>This is the soundtrack. The lines seem to jump with it. If sound drew them, it could draw them again, at any size.</p></div>
+    <div class="cap"><h2>Watch them together</h2><p>White is the sound. Green is the picture.</p></div>
   </div></section>
-  <section class="beat" data-name="lens" data-tall="1.5" data-loop="0.4 4"><div class="caps">
+  <section class="beat" data-name="lens" data-still="1.75" data-tall="1.5" data-loop="0.4 4"><div class="caps">
     <div class="cap"><h2>Louder is taller</h2><p>The white outline knows only how loud the sound is. The green lines swell with it.</p></div>
     <div class="cap"><div class="figure">0.83</div><p>match between loudness and height, where 1 is perfect</p></div>
   </div></section>
-  <section class="beat" data-name="base" data-zoom="3.4" data-at="0" data-tall="4.6" data-loop="0.4 4"><div class="caps">
+  <section class="beat" data-name="base" data-still="2" data-zoom="3.4" data-at="0" data-tall="8" data-loop="0.4 4"><div class="caps">
     <div class="cap"><h2>A small wave runs underneath</h2><p>The white one is a formula. All it hears is the loudness.</p></div>
     <div class="cap"><h2>Lay it on top</h2><p>Same length, same speed, and it swells at the same moments.</p></div>
   </div></section>
-  <section class="beat" data-name="ring" data-tall="1" data-loop="5.2 6.9"><div class="caps">
+  <section class="beat" data-name="ring" data-still="5.97" data-tall="1.5" data-loop="5.2 6.9"><div class="caps">
     <div class="cap"><h2>The ding sends out a ring</h2><p>Right after it, two spikes leave the exact middle and race apart.</p></div>
     <div class="cap"><h2>Tilt it</h2><p>The spikes mirror each other. They fit one ring, seen from the side.</p></div>
   </div></section>
-  <section class="beat long" data-name="rule" data-tall="1.5" data-loop="0.9 4"><div class="caps">
+  <section class="beat long" data-name="rule" data-still="2.8" data-tall="1.5" data-loop="0.9 4"><div class="caps">
     <div class="cap"><h2>So let the sound draw</h2><p>An experiment: random wiggles, as tall as the sound is loud. Right beat, wrong picture.</p></div>
-    <div class="cap"><h2>The shapes aren’t in there</h2><p>No stretch of sound fits them better than sound from the wrong moment. So the computer traced all 270 pictures, line by line.</p></div>
+    <div class="cap"><h2>The shapes aren’t in there</h2><p>The soundtrack fits them no better than sound from the wrong moment. So the computer traced every picture, line by line.</p></div>
   </div></section>
-  <section class="beat long" data-name="eye" data-zoom="4" data-at="585" data-tall="9" data-loop="6.99 6.99"><div class="caps">
-    <div class="cap"><div class="figure">0.983</div><p>likeness to the teaser</p><h2>High score, ugly lines</h2><p>The computer copied the small video almost perfectly. In 4K, that meant zig-zags.</p></div>
-    <div class="cap"><div class="figure">0.962</div><p>likeness to the teaser</p><h2>A person picked this one</h2><p>It scored lower and looked right. Next complaint: too soft.</p></div>
-    <div class="cap"><div class="figure">0.983</div><p>likeness to the teaser</p><h2>Smooth and sharp</h2><p>The score caught up. The eye was there first.</p></div>
+  <section class="beat long" data-name="eye" data-zoom="4" data-at="585" data-tall="9" data-loop="7.03 7.03"><div class="caps">
+    <div class="cap"><div class="figure">0.983</div><p>likeness to the video, where 1 is identical</p><h2>High score, ugly lines</h2><p>The computer copied the small video almost perfectly. In 4K, that meant zig-zags.</p></div>
+    <div class="cap"><div class="figure">0.962</div><p>likeness to the video, where 1 is identical</p><h2>A person picked this one</h2><p>It scored lower and looked right. Next complaint: too soft.</p></div>
+    <div class="cap"><div class="figure">0.983</div><p>likeness to the video, where 1 is identical</p><h2>Smooth and sharp</h2><p>The score caught up. The eye was there first.</p></div>
   </div></section>
   <section class="beat" data-name="both" data-zoom="2.2"><div class="caps">
-    <div class="cap"><h2>Same sound, both pictures</h2><p>Keep scrolling. The teaser’s own footage slides across, in step.</p></div>
+    <div class="cap"><h2>Same sound, both pictures</h2><p>Keep scrolling. The original video slides across, in step.</p></div>
   </div></section>
   <div class="compare" data-zoom="2.2" data-dim="1">
     <div class="track"><div class="pane">
@@ -237,9 +248,9 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
       <p class="tag after" aria-hidden="true">Redrawn<span> by your browser</span></p>
     </div></div>
   </div>
-  <footer>
-    <h2>Loud, sharp, yours</h2>
-    <p><a href="webgl2/?scale=4&amp;autoplay=1">Open the player in 4K</a> to step through it frame by frame, or <a href="https://github.com/ekohilas/mw2-waveform">read the code</a>.</p>
+  <footer data-dim="0.4" data-tall="1">
+    <h2>All nine seconds</h2>
+    <p><a href="webgl2/?scale=4&amp;autoplay=1">Open the player in 4K</a> to step through it frame by frame, or <a href="https://github.com/ekohilas/mw2-waveform">read the code</a>. It copies what the video shows, not how its makers made it.</p>
     <small>Unofficial fan project, not affiliated with or endorsed by Activision or Infinity Ward. Modern Warfare is a trademark of Activision, and the original footage belongs to Activision.</small>
   </footer>
 </main>
@@ -249,7 +260,7 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 </details>
 <div id="bar">
   <div id="strip" aria-hidden="true"></div>
-  <button id="sound" hidden>Sound on</button>
+  <button id="sound" hidden>Sound</button>
   <button id="play" hidden>Pause</button>
 </div>
 <script type="module">
@@ -259,6 +270,7 @@ import { stageFrame, cropFrame } from './stages.js';
 import { loadFootage } from './footage.js';
 import { ruleFrame, joinFrames, shiftFrame, baseLine, ring, MID } from './rules.js';
 import { Soundtrack, LENGTH } from './sound.js';
+import { arrive } from './headings.js';
 import { items, addItem, updateItem, removeItem, percent, amount, changes } from './loading.js';
 
 const FPS = 60000 / 1001, LAST = 539;
@@ -286,24 +298,6 @@ const screens = [...document.querySelectorAll('header, section, .compare, footer
     loop: el.dataset.loop?.split(' ').map(Number) || [0, LENGTH] };
 });
 let view = { ...FINISHED }, scene = screens[0], along = 0;   // the scene on screen, and how far it has been scrolled, 0..1
-
-// The light on headings and numbers. Below the opening screen, each stays
-// hidden until it is on screen, and then arrives as in the trailer.
-const arrivals = new IntersectionObserver((entries) => {
-  for (const { target, isIntersecting, boundingClientRect } of entries) {
-    const passed = boundingClientRect.bottom < 0;   // scrolled past, or the page opened further down
-    if (!isIntersecting && !passed) continue;
-    target.classList.remove('waiting');
-    target.classList.toggle('arrive', !passed);
-    arrivals.unobserve(target);
-  }
-}, { rootMargin: '0px 0px -6% 0px' });
-for (const el of document.querySelectorAll('h1, h2, .figure')) {
-  el.dataset.text = el.textContent;
-  if (calm || el.closest('.cap')) continue;   // captions: see caption()
-  if (el.tagName !== 'H1') el.classList.add('waiting');
-  arrivals.observe(el);
-}
 
 /** Screen px per px of the 960x540 picture when it covers the screen. */
 const cover = () => Math.max(innerWidth / 960, stage.clientHeight / 540);
@@ -375,9 +369,9 @@ function caption(cap, light) {
   if (was === light) return;
   cap.style.opacity = light;
   cap.style.visibility = light ? 'visible' : 'hidden';
-  if (light > 0.3 && !cap.dataset.seen && !calm) {
+  if (light > 0.3 && !cap.dataset.seen) {
     cap.dataset.seen = '1';
-    for (const el of cap.querySelectorAll('h2, .figure')) el.classList.add('arrive');
+    cap.querySelectorAll('.waiting').forEach(arrive);
   }
 }
 /** Zoom the pictures, and bring view.at to the middle. The drawing has moved by drawnAt itself. */
@@ -439,7 +433,7 @@ const svg = (tag, to, attrs = {}) => {
 };
 const path = (points) => 'M' + points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L');
 const [ink, ringOf, cut, plot, [blurred, ...eyes]] = [$('ink'), $('ring'), $('cut'), $('plot'), document.querySelectorAll('.eye')];
-const SPOKES = 8, spokes = Array.from({ length: SPOKES }, () => svg('path', ringOf, { opacity: 0.45 }));
+const SPOKES = 8, spokes = Array.from({ length: SPOKES }, () => svg('path', ringOf)), rim = svg('path', ringOf);
 
 function drawStrip() {
   const d = path(facts.peaks.map((p, i) => [i, 20 - Math.max(0.6, 19 * p)]).concat(facts.peaks.map((p, i) => [i, 20 + Math.max(0.6, 19 * p)]).reverse()));
@@ -490,7 +484,7 @@ annotate = () => {
 
   // The sound itself, and then the picture.
   const bare = name === 'scope' ? 1 - between(along, 0.42, 0.6) : 0;
-  stage.style.opacity = clipScreen.style.opacity = name === 'scope' ? 1 - bare * on : name === 'ring' ? 1 - 0.75 * tilt() : 1;
+  stage.style.opacity = clipScreen.style.opacity = name === 'scope' ? 1 - bare * on : name === 'ring' ? 1 - 0.75 * tilt() : view.dim;
   light($('scope'), bare * on);
   if (bare) {
     const n = Math.round(Math.min(480, innerWidth / 2)), wave = sound.around(head, 0.05, n + 1);
@@ -520,13 +514,16 @@ annotate = () => {
   const wave = name === 'ring' && ring(drawing), turn = tilt();
   light(ringOf, wave ? on * between(along, 0.08, 0.2) * ends : 0);
   if (wave) {
-    const [r, tall] = wave, lean = turn * 1.1, all = 176, parts = spokes.map(() => ''), up = Math.min(tall, 265 - 165 * turn) * size;
+    const [r, tall] = wave, lean = turn * 1.1, all = 176, parts = spokes.map(() => ''), up = Math.min(tall, 265 - 190 * turn) * size;
     for (let i = 0; i < all; i++) {
       const a = 2 * Math.PI * (i + 0.5) / all, side = Math.abs(Math.cos(a)), x = X(480 + r * Math.cos(a)), y = Y(MID + r * Math.sin(a) * Math.sin(lean));
       parts[Math.min(SPOKES - 1, Math.floor(side * SPOKES))] += `M${x.toFixed(1)} ${(y - up).toFixed(1)}V${(y + up * (1 - turn)).toFixed(1)}`;
     }
+    const across = r * size, deep = across * Math.sin(lean);
+    rim.setAttribute('d', `M${X(480) - across} ${Y(MID)}a${across} ${deep} 0 1 0 ${2 * across} 0a${across} ${deep} 0 1 0 ${-2 * across} 0`);
+    light(rim, turn);
     // From the side only the two ends of the ring are dense enough to see.
-    parts.forEach((d, i) => { spokes[i].setAttribute('d', d || 'M0 0'); light(spokes[i], ((i + 1) / SPOKES) ** 7 * (1 - turn) * 0.8 + 0.5 * turn); });
+    parts.forEach((d, i) => { spokes[i].setAttribute('d', d || 'M0 0'); light(spokes[i], (i === SPOKES - 1 ? 0.4 : 0) * (1 - turn) + 0.4 * turn); });
   }
 
   // The border between two versions.
@@ -704,15 +701,18 @@ async function start() {
     markLoop();
     clearTimeout(following);
     following = setTimeout(follow, sound.on ? 200 : 0);   // not for scenes that only pass by
-    if (!playing) { clock = Math.min(Math.max(clock, scene.loop[0] * 1000), scene.loop[1] * 1000); frame = frameAt(clock / 1000); }
+    if (playing) return;
+    clock = 1000 * (scene.el.dataset.still || Math.min(Math.max(clock / 1000, scene.loop[0]), scene.loop[1]));
+    frame = frameAt(clock / 1000);
+    moveHead(clock / 1000);
   };
   function switchSound() {
     sound.on = !sound.on;
     if (sound.on) { sound.allow(); if (!playing) setPlaying(true); }
     else sound.stop();
     follow();
-    $('sound').textContent = sound.on ? 'Sound off' : 'Sound on';
-    $('start').textContent = sound.on ? 'Sound off' : 'Play with sound';
+    $('sound').textContent = sound.on ? 'Mute' : 'Sound';
+    $('start').textContent = sound.on ? 'Mute' : 'Play with sound';
   }
   /** For screenshots: hold drawing d. */
   window.seek = (d) => { clock = (2 * d + 1) / FPS * 1000 + 1; frame = frameAt(clock / 1000); moveHead(clock / 1000); show(); annotate(); };
@@ -804,6 +804,7 @@ function showStill(e) {
   updateItem(traces, { state: 'failed' });
   document.body.classList.remove('drawn');
   document.body.classList.add('still');
+  for (const el of document.querySelectorAll('.cap .waiting')) el.classList.remove('waiting');
   button.hidden = true;
   leaveOutClip();                                // nothing to compare the original with
 }

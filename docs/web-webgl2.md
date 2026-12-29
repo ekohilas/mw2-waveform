@@ -37,7 +37,10 @@ WebCodecs leave the window out. The page downloads the clip after the traces.
 `npm run clip` makes `web/original.mp4` from the clip in `reference/`.
 The headings and big numbers are lit like
 the logo and the date at the end of the trailer. The numbers' mesh of lines,
-`web/mesh.webp`, is drawn by `npm run mesh`, not cut from the footage. `web/stages.js` changes the
+`web/mesh.webp`, is drawn by `npm run mesh`, not cut from the footage.
+`web/headings.js` makes them arrive as they scroll into view: headings are typed out
+like the text that opens a mission in the game, 30 ms a letter, and numbers flash
+white like the trailer's date. `web/stages.js` changes the
 decoded frame to show a stage of the re-creation (bare strands, light);
 the `data-` attributes on the page's sections say which stage each one shows. It
 also drops the strand parts that are off screen or black: a phone held upright

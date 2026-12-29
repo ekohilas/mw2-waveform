@@ -227,11 +227,35 @@ test('headings and numbers stay hidden until they are on screen, then arrive, al
   await page.close();
 });
 
+test('headings are typed out without moving the page, and end as plain text', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.route('https://fonts.googleapis.com/**', (route) => route.abort());   // a font that arrives halfway changes the text's height
+  await page.goto(`${site.url}/web/index.html`);
+  await page.waitForFunction(() => document.querySelector('h1.cooling'));
+  const seen = await page.evaluate(async () => {
+    const h2 = document.querySelector('h2'), text = h2.textContent, before = h2.offsetHeight, counts = [];
+    h2.scrollIntoView({ block: 'center' });
+    while (!h2.matches('.cooling')) {
+      await new Promise(requestAnimationFrame);
+      if (h2.matches('.typing')) counts.push([h2.querySelectorAll('.typed').length, h2.offsetHeight, h2.ariaLabel]);
+    }
+    return { text, before, counts, after: h2.innerHTML, label: h2.ariaLabel };
+  });
+  assert.ok(seen.counts.length > 3, 'it takes a while');
+  assert.ok(seen.counts.every(([n], i) => !i || n >= seen.counts[i - 1][0]), 'letters only appear');
+  assert.ok(seen.counts.every(([, height]) => height === seen.before), 'the heading keeps its height');
+  assert.ok(seen.counts.every(([, , label]) => label === seen.text), 'screen readers get the whole heading');
+  assert.equal(seen.after, seen.text);
+  assert.equal(seen.label, null);
+  await page.close();
+});
+
 test('with reduced motion, headings and numbers are there from the start', async () => {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForFunction(() => document.querySelector('footer h2[data-text]'));
-  assert.equal(await page.evaluate(() => document.querySelectorAll('.waiting, .arrive').length), 0);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.waiting, .arrive, .typing').length), 0);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('h1')).opacity), '1');
   await page.close();
 });
 
