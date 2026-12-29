@@ -40,6 +40,9 @@ All 270 drawings by the web player at 1280×720, with the same colour step on bo
 | points in the heaviest drawing at 4K | 418,000 | 500,000 | |
 | download | 4.6 MB | 5.3 MB | |
 
+Since then the player samples lines less often at 4K (255,000 points), and the download is
+smaller: see `docs/web-webgl2.md`.
+
 Every drawing got closer to the clip. The number of vertices is the same, because the
 fine lines have one every 4 px instead of every 2.
 
@@ -65,7 +68,7 @@ measured like the table above, with the newest `recolour.py` on both sides:
 | likeness test (960×540) | 0.9811 | 0.9828 | 1 |
 | change from one drawing to the next | 2.59 | 2.61 | 2.72 |
 | flicker in faint parts | 1.72 | 1.72 | 1.79 |
-| download | 5.3 MB | 5.6 MB | |
+| download, before `docs/web-webgl2.md`'s better predictions | 5.3 MB | 5.6 MB | |
 
 Every drawing got closer to the clip. The player draws the glowing share into a channel
 that was empty, so there is no extra pass, and drawing takes as long as before.

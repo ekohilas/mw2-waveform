@@ -71,6 +71,10 @@ def strand_curve(v):
     """v [vertices, 4] -> (control points [n, 4], m, skip): v is m spline points less the first
     `skip` and any after them, because smooth.py cuts strands off past the picture's edges."""
     l = len(v)
+    if 4 < l < 8:                                   # detail.py's shortest lines: 4 control points
+        c, miss = solve(v, 4, l)
+        if miss < TOL:
+            return c, l, 0
     if l >= 8:
         near = lambda m, r: range(max(4, int(m / RATIO * (1 - r)) - 3), min(m - 1, int(m / RATIO * (1 + r)) + 4) + 1)
         (c, _, m), miss = best_of(v, [(n, l) for n in near(l, 0.35)], (64,))

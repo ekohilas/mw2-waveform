@@ -17,7 +17,8 @@ The temporary file then has one blob per drawing, of the `size` in the json inde
     u16[4][n_strands]   vertices, control points, spline points m, and how many of
                         those come before the first vertex. As many control points
                         as vertices: they are the vertices.
-    u16[3][n]           x, y: round((v + Q_OFF) * Q_SCALE); b: round(b * B_SCALE)
+    i32[n]              x: round((x + Q_OFF) * Q_SCALE). Control points can be far outside the picture.
+    u16[2][n]           y: the same; b: round(b * B_SCALE)
     u8[n]               u: round(u / 2 * 255)
     u16[3][h][w]        haze: round(h * HAZE_SCALE) of the grid `haze`: red, green, then blue, in
                         units of the look's haze_rgb, for rows haze_rows of the enlarged grid
@@ -58,14 +59,14 @@ def read(path, base_look):
     haze = d["haze"].astype(np.float32)          # [h, w, 3] from finish.py, [h, w] from smooth.py
     haze = haze.transpose(2, 0, 1) if haze.ndim == 3 else np.repeat(haze[None], 3, 0)
     tint = d["tint"].astype(np.float32) if "tint" in d else np.zeros((*TINT_GRID, 2), np.float32)
-    return {"c": int(info.get("c", int(os.path.basename(path)[1:5]))), "look": look, "lens": d["lens"].astype(int),
+    return {"fine": int(info.get("n_detail", 0)), "c": int(info.get("c", int(os.path.basename(path)[1:5]))), "look": look, "lens": d["lens"].astype(int),
             "haze": np.ascontiguousarray(haze), "tint": np.ascontiguousarray(tint.transpose(2, 0, 1)), **{k: d[k].astype(np.float32) for k in "xybu"}}
 
 
 # ------------------------------------------------------------------ curves
 def quantise(c):
     """Control points -> integers [n, 4], and what the player makes of them."""
-    q = np.round(np.stack([np.clip((c[:, 0] + Q_OFF) * Q_SCALE, 0, 65535), np.clip((c[:, 1] + Q_OFF) * Q_SCALE, 0, 65535),
+    q = np.round(np.stack([(c[:, 0] + Q_OFF) * Q_SCALE, np.clip((c[:, 1] + Q_OFF) * Q_SCALE, 0, 65535),
                            np.clip(c[:, 2], 0, B_MAX) * B_SCALE, np.clip(c[:, 3], 0, 2) * 127.5], 1)).astype(int)
     return q, np.stack([q[:, 0] / Q_SCALE - Q_OFF, q[:, 1] / Q_SCALE - Q_OFF, q[:, 2] / B_SCALE, q[:, 3] / 127.5], 1)
 
@@ -85,6 +86,8 @@ def encode(fr):
     for l in fr["lens"]:
         part = v[s:s + l]
         c, m, skip = curves.strand_curve(part)
+        if len(c) < l or m > l:
+            c = np.column_stack([np.maximum.accumulate(c[:, 0]), c[:, 1:]])
         q, back = quantise(c)
         got = points(back, m, skip, l)
         if (np.abs(got - part).max(0) > [LIMITS[k] for k in "xybu"]).any() or (np.diff(q[:, 0]) < 0).any():
@@ -105,11 +108,11 @@ def encode(fr):
     haze[:, r0:r1] = np.maximum(curves.enlarge(grid.shape[1], H) @ (qh / HAZE_SCALE) @ curves.enlarge(grid.shape[2], W).T, 0)[:, r0:r1]
     qt = np.round(fr["tint"] * TINT_STEPS).astype(np.int8)
     q = np.concatenate(qs) if qs else np.zeros((0, 4), int)
-    blob = b"".join([np.array(table, "<u2").reshape(-1, 4).T.tobytes(), q[:, :3].T.astype("<u2").tobytes(), q[:, 3].astype(np.uint8).tobytes(),
+    blob = b"".join([np.array(table, "<u2").reshape(-1, 4).T.tobytes(), q[:, 0].astype("<i4").tobytes(), q[:, 1:3].T.astype("<u2").tobytes(), q[:, 3].astype(np.uint8).tobytes(),
                      qh.tobytes(), qt.tobytes()])
     err = np.abs(np.concatenate(out) - v).max(0) if out else np.zeros(4)
     err = {**dict(zip("xybu", err)), "haze": np.abs(haze - fr["haze"]).max(), "tint": np.abs(qt / TINT_STEPS - fr["tint"]).max()}
-    entry = {"c": fr["c"], "n_strands": len(table), "size": len(blob), "haze": list(grid.shape[1:]), "haze_rows": [r0, r1],
+    entry = {"c": fr["c"], "n_strands": len(table), "fine": fr["fine"], "size": len(blob), "haze": list(grid.shape[1:]), "haze_rows": [r0, r1],
              "haze_shape": [H, W], "look": fr["look"]}
     whole = sum(l == n for l, n, _, _ in table)
     return entry, blob, err, whole

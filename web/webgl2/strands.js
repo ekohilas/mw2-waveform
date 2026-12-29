@@ -2,7 +2,7 @@
 // pchip_slopes() and the sample counts of sample_strands() in src/traces.py).
 //
 // The CPU only does O(vertices) work per content frame: PCHIP tangents and
-// the number of samples n of each segment (ceil(1.3 * chord / 0.5 render px)).
+// the number of samples n of each segment (ceil(1.3 * chord / sampleStep)).
 // The vertex shader evaluates the samples themselves (one point per sample,
 // found from gl_VertexID through a coarse index plus a short binary search).
 
@@ -17,13 +17,19 @@ function table(Type, name, n) {
 }
 
 /**
+ * Render px between samples, about. Every sample is spread over 2x2 pixels, which leaves a ripple
+ * along the line; the blur by the line's width hides it, and the more so the larger the picture.
+ */
+const sampleStep = (scale) => 0.5 * Math.sqrt(Math.max(scale, 1));
+
+/**
  * Vertex table (x, y, d, b | u) and segment table (sample start, first vertex),
  * in TEX_W-wide rows. The segment table has a sentinel entry whose
  * start is the total sample count. d are the PCHIP tangents.
  * What is past the end of a table is left over from other drawings, and the
  * tables are only good until the next call.
  */
-export function buildSegments(fr, scale, step = 0.5) {
+export function buildSegments(fr, scale, step = sampleStep(scale)) {
   const { x, y, b, u, lens } = fr;
   const nv = x.length, vRows = Math.max(1, Math.ceil(nv / TEX_W)), vSize = vRows * TEX_W;
   const vert = table(Float32Array, 'vert', vSize * 4), vertU = table(Float32Array, 'vertU', vSize);
