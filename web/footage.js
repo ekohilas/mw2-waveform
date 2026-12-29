@@ -121,7 +121,7 @@ export async function loadFootage(url, canvas, { onProgress, onFirst, onFail }) 
         const d = Math.round(frame.timestamp / TICK);
         if (mine !== decoder || !pending.delete(d)) { frame.close(); return; }
         const late = (wanted - d + n) % n;
-        if (late <= LATE) draw(d, frame);
+        if (late <= LATE || shown < 0) draw(d, frame);     // the first one in any case
         if (late && late < n - AHEAD) frame.close();
         else held.set(d, frame);
         fill();

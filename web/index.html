@@ -417,6 +417,7 @@ async function start() {
   // The largest scale to draw at. A phone held upright shows a slice of the
   // picture, so it can draw that in 4K, but the whole picture only in 1080p.
   const most = { whole: matchMedia('(pointer: coarse)').matches ? 2 : 4, slice: 4 };
+  const best = { ...most };                       // for a picture that stays, however slow the device
   const settled = {};                            // parts that a smaller size doesn't speed up
   let part = 'whole', first = null;              // first: { scale, ms } when it was first too slow
   let scale = 0, pack = null, playing = !calm, queued = false;
@@ -429,7 +430,7 @@ async function start() {
   function wanted(i) {
     const slice = 2 * halfWidth(1), sliced = view.centred && view.zoom >= 1 && slice < 720;
     const part = sliced ? 'slice' : 'whole';
-    return { c: contentIndex(i), part, width: sliced ? slice : 960, scale: Math.min(most[part], fittingScale()),
+    return { c: contentIndex(i), part, width: sliced ? slice : 960, scale: Math.min((view.still ? best : most)[part], fittingScale()),
       half: view.centred ? halfWidth(view.zoom) : 480, glow: view.glow, soft: view.soft, lines: view.lines };
   }
   const same = (a, b) => a && Object.keys(b).every((k) => a[k] === b[k]);

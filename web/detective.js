@@ -9,6 +9,7 @@
 //   glow, soft see stages.js
 //   lines      share of the drawing's lines that are there yet, 0..1
 //   dim        brightness
+//   still      draw as sharp as possible, because the picture stays
 //   inStep     wait for the original clip when it is late
 import { loud, busy, sound, outlines } from './case/evidence.js';
 
@@ -162,7 +163,7 @@ export const scenes = {
     look: (p) => ({ ...BASE, d: 125, span: by(560, 1000), to: 1, from: ramp(p, 0.02, 0.12), lines: Math.round(400 * steady(p, 0.1, 0.5, 0.05, 1) ** 2) / 400, glow: ramp(p, 0.6, 0.9, 0.15) }),
   },
   copy: {
-    look: (p) => ({ ...BASE, d: p > 0.93 ? null : 125, cy: 353, span: by(ramp(p, 0, 0.12, 200, 128), 205) }),
+    look: (p) => ({ ...BASE, d: p > 0.93 ? null : 125, still: p <= 0.93, cy: 353, span: by(ramp(p, 0, 0.12, 200, 128), 205) }),
     build(world) {
       const jagged = patch(world, 'copy-jagged', COPY), soft = patch(world, 'copy-soft', COPY);
       return (p) => {
