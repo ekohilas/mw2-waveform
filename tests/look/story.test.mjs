@@ -284,3 +284,70 @@ test('the loading text shows the share of the traces and the clip that has arriv
     slow.close();
   }
 });
+
+/** A site whose connection drops halfway through a file, the first time. `again(req, res, file)` answers the requests after that. */
+async function droppingSite(t, name, again) {
+  const file = fs.readFileSync(path.join(ROOT, 'web', name)), asked = [];
+  const dropping = await serve(ROOT, (req, res) => {
+    if (!req.url.endsWith(name)) return false;
+    asked.push(req.headers.range);
+    if (asked.length > 1) again(req, res, file);
+    else {
+      res.writeHead(200, { 'content-length': file.length, 'last-modified': 'then' });
+      res.write(file.subarray(0, file.length >> 1), () => setTimeout(() => res.destroy(), 500));
+    }
+    return true;
+  });
+  t.after(() => dropping.close());
+  return { url: dropping.url, asked, half: file.length >> 1 };
+}
+const rest = (req, res, file) => {
+  const from = +/bytes=(\d+)-/.exec(req.headers.range)[1];
+  res.writeHead(206, { 'content-range': `bytes ${from}-${file.length - 1}/${file.length}`, 'content-length': file.length - from, 'last-modified': 'then' });
+  res.end(file.subarray(from));
+};
+const everything = (req, res, file) => {
+  res.writeHead(200, { 'content-length': file.length, 'last-modified': 'then' });
+  res.end(file);
+};
+const compressedPart = (req, res, file) => {
+  if (!req.headers.range) return everything(req, res, file);
+  res.writeHead(206, { 'content-encoding': 'gzip', 'content-range': 'bytes 5-9/10', 'last-modified': 'then' });
+  res.end('part!');
+};
+
+for (const [how, name, again] of [
+  ['the traces', 'data/traces.bin', rest],
+  ['the clip', 'original.mp4', rest],
+  ['the traces from a server that can only send all of it', 'data/traces.bin', everything],
+  ['the traces from a server that sends compressed parts', 'data/traces.bin', compressedPart],
+]) {
+  test(`a connection that drops doesn't stop the page: ${how}`, async (t) => {
+    const { url, asked, half } = await droppingSite(t, name, again);
+    const page = await open(t, { viewport: { width: 390, height: 844 } });
+    await page.goto(`${url}/web/index.html`);
+    await page.waitForFunction(() => document.getElementById('downloads').hidden || document.body.classList.contains('still'));
+    assert.equal(await page.locator('.still').count(), 0, 'the waveform gave way to the still picture');
+    assert.equal(await page.textContent('#loading'), 'Loading 100%');
+    assert.equal(await page.locator('.compare').count(), 1, 'the window onto the clip is gone');
+    assert.equal(asked[1], `bytes=${half}-`, 'it asks for the rest only');
+  });
+}
+
+test('when the rest of the traces can\'t be had, what has arrived plays on, and the loading box says so', async (t) => {
+  const { url } = await droppingSite(t, 'data/traces.bin', (req, res) => { res.writeHead(404); res.end(); });
+  const page = await open(t, { viewport: { width: 390, height: 844 } });
+  await page.goto(`${url}/web/index.html`);
+  await page.waitForFunction(() => document.getElementById('loading').textContent === 'Loading stopped');
+  assert.ok(await page.locator('#loading').isVisible());
+  assert.equal(await page.locator('.still').count(), 0);
+  const drawn = await page.evaluate(async () => {
+    const { TraceRenderer: { prototype } } = await import('/web/webgl2/renderer.js');
+    const { present } = prototype;
+    let n = 0;
+    prototype.present = function () { n++; return present.call(this); };
+    await new Promise((r) => { const wait = () => (n > 2 ? r() : setTimeout(wait, 50)); wait(); });
+    return n;
+  });
+  assert.ok(drawn > 2);
+});

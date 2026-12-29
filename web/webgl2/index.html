@@ -9,7 +9,8 @@
 // script would have to share the connection with the traces. URL option: ?data=../data/traces_f32.bin
 window.tracesWorker = new Worker('codec.js', { type: 'module' });
 window.tracesWorker.onerror = (e) => { window.tracesWorker.failed = e; };
-window.tracesResponse = fetch(new URLSearchParams(location.search).get('data') || '../data/traces.bin');
+window.tracesUrl = new URLSearchParams(location.search).get('data') || '../data/traces.bin';
+window.tracesResponse = fetch(window.tracesUrl);
 window.tracesResponse.catch(() => {});           // reported by loadPack()
 </script>
 <link rel="modulepreload" href="pack.js">
@@ -144,7 +145,7 @@ addEventListener('keydown', (e) => {
 window.player = {
   renderer,
   ready: (async () => {
-    pack = await loadPack(window.tracesResponse, onProgress, window.tracesWorker);
+    pack = await loadPack(window.tracesUrl, window.tracesResponse, onProgress, window.tracesWorker);
     if (shownC < 0) show(frame, true);
     await pack.whole;
     if (q.get('autoplay') === '1') setPlaying(true);

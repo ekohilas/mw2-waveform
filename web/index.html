@@ -282,7 +282,7 @@ function listItems() {
 const tidy = () => { downloads.hidden = percent() === 100 && !downloads.open; };
 downloads.addEventListener('toggle', tidy);
 changes.addEventListener('change', () => {
-  const text = `Loading ${percent()}%`;
+  const text = items.some((i) => i.state === 'failed') ? 'Loading stopped' : `Loading ${percent()}%`;
   if (loading.textContent !== text) loading.textContent = text;
   listItems();
   tidy();
@@ -515,14 +515,20 @@ async function start() {
   }
   canvas.addEventListener('webglcontextlost', onLost, { once: true });
 
-  pack = await loadPack(window.tracesResponse, (p) => {
+  pack = await loadPack('data/traces.bin', window.tracesResponse, (p) => {
     pack = p;
     updateItem(traces, { state: 'loading', loaded: Math.round(p.progress * p.size), total: p.size });
     if (!shown) show();
   }, window.tracesWorker);
   button.hidden = false;
   setPlaying(playing);
-  await pack.whole;
+  try { await pack.whole; } catch (e) {
+    if (!has(FIRST)) throw e;
+    console.error(e);                            // go on playing the part that has arrived, and say so
+    updateItem(traces, { state: 'failed' });
+    leaveOutClip();
+    return;
+  }
   updateItem(traces, { state: 'done' });
   if (!compare.isConnected) return;
   // Only now, so that the clip doesn't hold up the page's own download.

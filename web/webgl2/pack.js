@@ -5,6 +5,55 @@ import { wholeTint } from './codec.js';
 
 const startWorker = () => new Worker(new URL('./codec.js', import.meta.url), { type: 'module' });
 
+/** Wait before trying again, but not after the phone says that it is back online. */
+const pause = (ms) => new Promise((resolve) => {
+  const done = () => { clearTimeout(timer); removeEventListener('online', done); resolve(); };
+  const timer = setTimeout(done, ms);
+  addEventListener('online', done);
+});
+
+/**
+ * The bytes of a file, in chunks. When the connection drops, as phones' connections do, it
+ * carries on from there, for as long as it takes. Throws when the server doesn't have the file,
+ * or has another version by then. `response` is what fetch(url, options) returned.
+ */
+export async function* download(url, response, options = {}) {
+  let got = 0, tries = 0, version = null;
+  for (;;) {
+    const res = await response.catch(() => null);
+    if (res?.status === 416 && got) return;      // there is no more: it dropped at the very end
+    if (res && !res.ok && (res.status < 500 || !got)) throw new Error(`fetch ${res.url}: ${res.status}`);
+    if (res?.ok) {
+      const modified = res.headers.get('last-modified');
+      version ??= modified;
+      if (modified !== version) throw new Error(`${res.url} changed during the download`);
+      // Part of a compressed file can't be unpacked, so then ask for all of it.
+      const usable = res.status !== 206 || (!res.headers.get('content-encoding') && res.headers.get('content-range')?.startsWith(`bytes ${got}-`));
+      if (!usable) {
+        res.body.cancel().catch(() => {});
+        response = fetch(url, options);
+        continue;
+      }
+      let skip = res.status === 206 ? 0 : got;   // what a server that sends the whole file repeats
+      const reader = res.body.getReader();
+      for (;;) {
+        const part = await reader.read().catch(() => null);
+        if (!part) break;
+        if (part.done) return;
+        const fresh = part.value.subarray(Math.min(skip, part.value.length));
+        skip -= part.value.length - fresh.length;
+        if (!fresh.length) continue;
+        got += fresh.length;
+        tries = 0;
+        yield fresh;
+      }
+    }
+    await pause(Math.min(8000, 500 * 2 ** tries++));
+    // Now and then for all of it: a browser may refuse a part that arrives compressed.
+    response = fetch(url, got && tries % 3 ? { ...options, headers: { range: `bytes=${got}-` } } : options);
+  }
+}
+
 /**
  * Fetch a pack and read it as it arrives. Resolves once the index is in; the
  * frames follow in order. The result has the index as `meta`, plus
@@ -12,17 +61,15 @@ const startWorker = () => new Worker(new URL('./codec.js', import.meta.url), { t
  *   size      of the file, bytes
  *   progress  arrived share of it, 0..1
  *   whole     promise for the end of it all
- * onProgress runs after every chunk, and when a frame is ready. `response` is what fetch() returned.
+ * onProgress runs after every chunk, and when a frame is ready. `response` is what fetch(url) returned.
  * `worker` runs codec.js. A page starts it along with the download: a browser may fetch the
  * worker's script again, and behind the traces that would hold up the first picture.
  */
-export async function loadPack(response, onProgress = () => {}, worker = startWorker()) {
-  const res = await response;
-  if (!res.ok) throw new Error(`fetch ${res.url}: ${res.status} (run tools/web/pack_traces.py)`);
-  const reader = res.body.getReader();
+export async function loadPack(url, response, onProgress = () => {}, worker = startWorker()) {
+  const chunks = download(url, response);
   let buf = new Uint8Array(1 << 16), got = 0, ended = false;
   const read = async () => {
-    const { done, value } = await reader.read();
+    const { done, value } = await chunks.next();
     if (done) ended = true;
     return value;
   };
