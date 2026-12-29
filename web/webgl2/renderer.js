@@ -187,8 +187,8 @@ void main() {
   o = vec4(acc, 0.0);
 }`;
 
-// lit: whether layers 0 and 1 can reach the pixels drawn.
-const composeShader = (lit) => `#version 300 es
+// lit: whether layers 0 and 1 can reach the pixels drawn. split: whether the light changes at an edge (fr.right).
+const composeShader = (lit, split = false) => `#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D uSoft;
@@ -198,9 +198,9 @@ uniform sampler2D uLow;
 uniform sampler2D uHaze;
 uniform mat3 uM;          // E = uM * K   (uM[k][c] = A_kc * n_k)
 uniform vec3 uMsum;       // sum_k A_kc n_k
-uniform mat3 uM2;         // the same two to the right of uEdge, in pixels: half a picture in another light
+${split ? `uniform mat3 uM2;         // the same two to the right of uEdge, in pixels
 uniform vec3 uMsum2;
-uniform float uEdge;
+uniform float uEdge;` : ''}
 uniform sampler2D uTint;   // log2 of the red and blue gain of the strands' light, / uTintMax
 uniform float uTintMax;
 uniform vec2 uTintAt;     // left edge of the part drawn, width of the whole picture
@@ -237,8 +237,8 @@ void main() {
   ivec2 p = ivec2(x + uPad, y + uPad);
   ${lit ? 'vec3 K = texelFetch(uK, p, 0).rgb + up(uSoft, uD1, p);' : ''}
   vec2 t = textureLod(uTint, (vec2(x, y) + 0.5 + vec2(uTintAt.x, 0.0)) / vec2(uTintAt.y, uOut.y), 0.0).rg * uTintMax;
-  bool left = float(x) < uEdge;
-  vec3 E = (${lit ? '(left ? uM : uM2) * K + ' : ''}(left ? uMsum : uMsum2) * up(uLow, uD, p).r) * vec3(exp2(t.x), 1.0, exp2(t.y)) + haze(ivec2(x, y));
+  ${split ? 'bool left = float(x) < uEdge;' : ''}
+  vec3 E = (${lit ? `${split ? '(left ? uM : uM2)' : 'uM'} * K + ` : ''}${split ? '(left ? uMsum : uMsum2)' : 'uMsum'} * up(uLow, uD, p).r) * vec3(exp2(t.x), 1.0, exp2(t.y)) + haze(ivec2(x, y));
   vec3 v = clamp(255.0 * (1.0 - exp(-pow(max(E, 1e-6), vec3(uContrast))) - uOffset), 0.0, 255.0);
   o = vec4(floor(v + 0.5) / 255.0, 1.0);
 }`;
@@ -505,6 +505,11 @@ export class TraceRenderer {
     }
   }
 
+  /** The programs for drawings with fr.right. Apart, because the choice costs every pixel time. Call it early to have them ready. */
+  splitLight() {
+    return this.progSplit ??= [false, true].map((lit) => startProgram(this.gl, VS_RECT, composeShader(lit, true))).map((started) => finishProgram(this.gl, started));
+  }
+
   /** Render one decoded content frame to the canvas. With fr.right, { x, A }, the strands
    *  right of x (960x540 px) are lit by that A instead of the look's. */
   render(fr) {
@@ -679,14 +684,14 @@ export class TraceRenderer {
       }
       return [M, Ms];
     };
-    const [M, Ms] = matrix(look.A), [M2, Ms2] = fr.right ? matrix(fr.right.A) : [M, Ms];
+    const [M, Ms] = matrix(look.A), [M2, Ms2] = fr.right ? matrix(fr.right.A) : [], programs = fr.right ? this.splitLight() : this.progCompose;
     // tiles that neither strand blur reaches skip those two layers, and need
     // drawing where the wide glow or the haze reaches; the rest is black
     const dim = dilate(wideAll, nc, nr, Math.ceil(D / tl), Math.ceil(D / tl));
     this._hazeTiles(fr, dim);
     for (let i = 0; i < dim.length; i++) if (marks[i] & (LINE | SOFT)) dim[i] = 0;
     for (const isLit of [0, 1]) {
-      const { p, u } = this.progCompose[isLit];
+      const { p, u } = programs[isLit];
       const r = isLit ? rects(marks, view(0, 0), 1, LINE | SOFT) : rects(dim, view(0, 0));
       for (let i = 0; i < r.length; i += 4) {      // padded canvas, top-down -> window
         const y0 = r[i + 1] - this.pad, y1 = r[i + 3] - this.pad;
@@ -705,9 +710,11 @@ export class TraceRenderer {
       gl.uniform1i(u.uK, 0); gl.uniform1i(u.uLow, 1); gl.uniform1i(u.uHaze, 2);
       gl.uniformMatrix3fv(u.uM, false, M);
       gl.uniform3f(u.uMsum, ...Ms);
-      gl.uniformMatrix3fv(u.uM2, false, M2);
-      gl.uniform3f(u.uMsum2, ...Ms2);
-      gl.uniform1f(u.uEdge, fr.right ? fr.right.x * s - this.x0 : 1e9);
+      if (fr.right) {
+        gl.uniformMatrix3fv(u.uM2, false, M2);
+        gl.uniform3f(u.uMsum2, ...Ms2);
+        gl.uniform1f(u.uEdge, fr.right.x * s - this.x0);
+      }
       gl.uniform1f(u.uOffset, look.offset);
       gl.uniform1f(u.uContrast, look.contrast ?? 1);      // packs made before it had one
       gl.uniform1i(u.uPad, this.pad);

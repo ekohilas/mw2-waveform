@@ -281,7 +281,7 @@ function present() {
     restartTiming();
   }
   renderer.present();
-  if (!shown) { document.body.classList.add('drawn'); performance.mark('first picture'); renderer.warmUp(); }
+  if (!shown) { document.body.classList.add('drawn'); performance.mark('first picture'); renderer.warmUp(); renderer.splitLight(); }
   shown = p;
   showClip();
 }
