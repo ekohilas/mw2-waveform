@@ -235,8 +235,9 @@ test('headings are typed out without moving the page, and end as plain text', as
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForFunction(() => document.querySelector('h1.cooling'));
   const seen = await page.evaluate(async () => {
-    const h2 = document.querySelector('h2'), text = h2.textContent, before = h2.offsetHeight, counts = [];
-    document.querySelector('section').scrollIntoView();
+    const h2 = document.querySelector('footer h2'),   // a long one: a slow machine sees few updates of a short one
+      text = h2.textContent, before = h2.offsetHeight, counts = [];
+    h2.scrollIntoView({ block: 'center' });
     while (!h2.matches('.cooling')) {
       await new Promise(requestAnimationFrame);
       if (h2.matches('.typing')) counts.push([h2.querySelectorAll('.typed').length, h2.offsetHeight, h2.ariaLabel]);
