@@ -1,0 +1,76 @@
+/* The scenes of the story page: the problem, and the reader's five calls (calls.js). */
+.scene { max-width: none; padding: 0; height: 240vh; margin: 0; }
+.scene .board { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: #000; }
+.old .picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
+.old.moving .picture canvas { visibility: visible; }
+.old .picture img { width: 100%; height: 100%; display: block; }
+.old.moving .picture img { visibility: hidden; }
+.chip { position: absolute; left: 50%; bottom: max(96px, 14vh); width: max-content; max-width: calc(100vw - 2 * var(--gutter)); margin: 0; padding: 8px 18px; background: #000; font-size: clamp(22px, 2.4vw, 30px); line-height: 1.3; opacity: 0; transform: translate(-50%, 12px); transition: opacity .3s, transform .3s; }
+.chip.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* One saved dot, and the nine a 4K screen needs in its place. --p is how far the scene has scrolled. */
+.dots { height: 200vh; }
+.grid { --t: clamp(0, (var(--p, 0) - .15) * 2.2, 1); position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(10px * var(--t)); width: min(62vw, 42vh); aspect-ratio: 1; margin-bottom: 48px; }
+.grid i { display: grid; place-items: center; border: 2px dashed #6b8f56; opacity: var(--t); font: 500 clamp(28px, 6vw, 48px)/1 var(--text); color: #8fb576; }
+.grid i::after { content: "?"; }
+.grid i:nth-child(5) { z-index: 1; opacity: 1; border: 0; background: #8fe04a; box-shadow: 0 0 40px #5fd63c66; transform: scale(calc(3.05 - 2.05 * var(--t))); }
+.grid i:nth-child(5)::after { content: none; }
+.scene h2 { max-width: 20em; padding: 0 var(--gutter); }
+.scene p { padding: 0 var(--gutter); }
+
+.lines { height: 300vh; }
+.lines .board { background: none; justify-content: space-between; padding: 12vh 0 max(96px, 12vh); }
+.count { position: absolute; inset: auto 0 calc(max(96px, 12vh) + 48px); font-size: 21px; }
+.count output { display: block; font: 600 clamp(56px, 12vw, 120px)/1.25 "Science Gothic", "Wide Arial", sans-serif; font-stretch: 125%; font-variant-numeric: tabular-nums; color: #cfc; text-shadow: 0 0 .1em #3d8f1c; }
+
+/* A call: two versions side by side, or one above the other on a phone held upright. */
+.call .board { padding: max(20px, 3vh) var(--gutter) 84px; gap: 14px; }
+.call { height: 230vh; }
+.call .step { margin: 0; font-size: 17px; line-height: 1.2; text-transform: uppercase; color: var(--note); }
+.call h2 { padding: 0; }
+.call .board > :not(.pair) { flex: none; }
+.pair { display: flex; gap: 10px; width: min(100%, 1240px); flex: 0 1 62vh; min-height: 0; }
+.side { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: #000; color: var(--game); font: 500 18px/1.2 var(--text); cursor: pointer; outline: 2px solid #3b5a2a; outline-offset: -2px;
+  transition: flex-grow .6s cubic-bezier(.2, .8, .2, 1), opacity .5s; -webkit-tap-highlight-color: transparent; }
+.side:is(:hover, :focus-visible):not([aria-disabled]) { outline: 3px solid var(--lit); }
+.side::before { content: ""; position: absolute; inset: 0; background: var(--still) 0 0 / cover; background-size: 100% auto; }
+.side + .side::before, .worded .side::before { background-position: 0 100%; }
+.side canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.side::after { content: ""; position: absolute; inset: 0; border: 2px solid transparent; }
+.name { position: absolute; z-index: 1; left: 0; top: 0; padding: 7px 14px; font-weight: 500; background: #000; color: var(--game); }
+.marks { position: absolute; z-index: 1; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.marks i { padding: 7px 12px; font-style: normal; text-transform: uppercase; background: #000; animation: mark .35s .25s backwards; }
+.marks .picked { color: #000; background: var(--lit); }
+.marks .you { color: #000; background: #fff; }
+.marks .machine { text-transform: none; color: #b9c8ae; }
+.marks .best::after { content: " (computer's choice)"; }
+@keyframes mark { from { opacity: 0; transform: translateY(10px); } }
+.shown .side { cursor: default; }
+.pick-0 .side:first-child, .pick-1 .side:last-child { flex-grow: 1.7; outline: 3px solid var(--lit); }
+.pick-0 .side:last-child, .pick-1 .side:first-child { opacity: .75; }
+.worded .side:first-child :is(canvas), .worded .side:first-child::before { filter: brightness(.28); }
+.worded .side:last-child :is(canvas), .worded .side:last-child::before { filter: blur(9px) brightness(.85); }
+.words { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 12%; font-size: clamp(24px, 3vw, 40px); }
+.verdict { min-height: 86px; max-width: 640px; }
+.verdict p { text-wrap: balance; margin: 0; padding: 0; animation: mark .4s .2s backwards; }
+.verdict .hint { color: var(--note); animation: none; }
+.verdict .outcome { color: var(--lit); }
+.proof { display: flex; justify-content: center; gap: 10px; margin-top: 10px; animation: mark .4s .5s backwards; }
+.proof figure { margin: 0; font-size: 17px; line-height: 1.5; }
+.proof img { display: block; height: min(12vh, 130px); aspect-ratio: 4 / 3; }
+@media (orientation: portrait) {
+  .pair { flex-direction: column; flex-basis: 66vh; }
+  .marks { max-width: 100%; }
+  .marks i, .name { font-size: 16px; }
+}
+
+#tally { display: flex; gap: 10px; width: min(100%, 640px); margin: 24px 0 0; padding: 0; list-style: none; }
+#tally li { flex: 1; display: grid; gap: 4px; }
+#tally span { position: relative; aspect-ratio: 6 / 5; background-size: 100% auto; opacity: .4; overflow: hidden; }
+#tally .word-0 { filter: brightness(.45); }
+#tally .word-1 { filter: blur(2px); }
+#tally .picked { opacity: 1; outline: 2px solid var(--lit); outline-offset: -2px; }
+#tally .you { opacity: 1; box-shadow: inset 0 0 0 2px var(--lit); }
+#tally .you::after { content: "You"; position: absolute; left: 0; bottom: 0; padding: 1px 6px; font-size: 14px; line-height: 1.3; color: #000; background: #fff; }
+#tally .you:not(.picked) { box-shadow: inset 0 0 0 2px #fff; }
+@media (prefers-reduced-motion: reduce) { .side, .chip { transition: none; } .marks i, .verdict p, .proof { animation: none; } }

@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>MW2 waveform, redrawn in 4K</title>
-<meta name="description" content="How nine seconds of a 720p Modern Warfare 2 teaser became curves that a browser can draw at 4K.">
+<title>You make the call: nine seconds of light, redrawn in 4K</title>
+<meta name="description" content="A small, soft video is redrawn sharp enough for a 4K screen. Two versions at a time, you pick the better one.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>
 // Start the download before the modules arrive, and first the worker that unpacks it: its
@@ -22,6 +22,8 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 <link rel="modulepreload" href="stages.js">
 <link rel="modulepreload" href="footage.js">
 <link rel="modulepreload" href="loading.js">
+<link rel="modulepreload" href="calls.js">
+<link rel="stylesheet" href="calls.css">
 <script type="module" src="headings.js"></script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Science Gothic is a free revival of Bank Gothic, the typeface of the Modern Warfare 2 logo. Sofia Sans Semi Condensed stands in for ITC Conduit, the one in its menus.
@@ -151,65 +153,77 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 </div></div>
 <main>
   <header>
-    <h1>Nine seconds of 720p, redrawn in 4K</h1>
-    <p>Scroll to see how it was made</p>
+    <h1>You make the call</h1>
+    <p>Nine seconds of light. Can you help get it right?</p>
   </header>
-  <section data-soft="1" data-zoom="2.2">
-    <h2>It starts with a teaser trailer</h2>
-    <p>From 0:12 to 0:21, the <a href="https://www.youtube.com/watch?v=iXEQTZEizaQ">Modern Warfare 2 teaser</a> shows a green waveform on black. The source is 720p, so the lines turn soft on a modern screen. The goal was to redraw them with code, sharp at any size.</p>
-    <div class="figure">270</div>
-    <p>distinct pictures, each held for two video frames</p>
-    <p class="behind">Behind this text: the re-creation up close, softened to about 720p.</p>
+
+  <!-- The problem: the original clip, enlarged until it falls apart. The script zooms it. -->
+  <section class="scene old" data-dim="0" data-gap="0">
+    <div class="board">
+      <div class="picture"><img src="calls/original.jpg" alt="The original video, enlarged: the lines turn into soft, blocky smears" loading="lazy"><canvas width="1280" height="720" aria-hidden="true"></canvas></div>
+      <p class="chip" data-from="0" data-to="0.36">A 2009 video. Small, but fine.</p>
+      <p class="chip" data-from="0.44" data-to="2">On a big, sharp screen, it's mush.</p>
+    </div>
+  </section>
+  <section class="scene dots" data-dim="0" data-gap="0">
+    <div class="board">
+      <div class="grid" role="img" aria-label="One dot of the video beside the nine dots a 4K screen needs in its place. Eight are unknown."><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <h2>One dot saved. Nine needed.</h2>
+      <p>Enlarging can't bring back the other eight.</p>
+    </div>
+  </section>
+  <section class="scene lines" data-glow="0" data-dim="0.9" data-gap="0.9">
+    <div class="board">
+      <h2>So trace every line again</h2>
+      <div class="count"><output id="lines">1</output> <span>lines in this one picture</span></div>
+      <p class="last">There are 270 pictures.</p>
+    </div>
   </section>
   <section>
-    <h2>The sound isn't drawing the lines</h2>
-    <p>The obvious guess was an audio waveform. But no stretch of the soundtrack matched the shapes any better than audio from a different moment did. The sound only follows how busy the picture gets, so the lines had to come from the picture itself.</p>
-    <div class="figure">0.88</div>
-    <p>correlation between loudness and activity on screen</p>
+    <h2>A computer can trace. It can't see what's beautiful.</h2>
+    <p>That's your job. Five calls: tap the one that looks better.</p>
   </section>
-  <section data-glow="0" data-zoom="1.25" data-dim="0.5">
-    <h2>Every picture becomes a set of strands</h2>
-    <p>Each one is traced into curves with their own position, brightness and width. The computer redraws the picture from those curves, compares it with the original, and nudges the curves until the two agree.</p>
-    <div class="figure">400</div>
-    <p>strands in a typical picture</p>
-    <p class="behind">Behind this text: the strands on their own, before any light.</p>
-  </section>
-  <section>
-    <h2>Light is added up, not painted</h2>
-    <p>Strands add light wherever they cross, much like a long exposure. Green saturates first, then red, then blue. That's why a faint strand stays deep green while a bright crossing turns almost white.</p>
-    <div class="figure">0.97</div>
-    <p>similarity to the original in the lit areas (SSIM, where 1 is identical)</p>
-    <p class="behind">Behind this text: the same strands with their brightness, colour and glow.</p>
-  </section>
+
+  <section class="scene call" data-call="smooth" data-dim="0" data-gap="0"></section>
+  <section class="scene call" data-call="sharp" data-dim="0" data-gap="0"></section>
+  <section class="scene call" data-call="rich" data-dim="0" data-gap="0"></section>
+  <section class="scene call" data-call="dim" data-dim="0" data-gap="0"></section>
+  <section class="scene call" data-call="green" data-dim="0" data-gap="0"></section>
+
   <section data-zoom="2.2">
-    <h2>Your browser is drawing it now</h2>
-    <p>There's no video file behind this text. Curves have no fixed resolution, so your graphics card draws the strands at a size that suits your screen, up to 4K.</p>
-    <div class="figure">500,000</div>
-    <p>points of light in the heaviest pictures</p>
-    <p class="behind">Behind this text: the same close-up as at the start, without the softening.</p>
-  </section>
-  <section data-zoom="2.2">
-    <h2>Check it against the original</h2>
-    <p>Keep scrolling, and a tall window onto the teaser's own footage moves across from left to right. Both keep playing in step, so you can follow each line across the edges.</p>
+    <h2>Then and now</h2>
+    <p>The video slides past. The rest is drawn live by your screen, up to 4K.</p>
   </section>
   <div class="compare" data-zoom="2.2" data-dim="1">
     <div class="track"><div class="pane">
       <div class="hole"><div class="screen"><div class="picture">
         <canvas id="clip" width="1280" height="720" role="img" aria-label="The original teaser footage"></canvas>
       </div></div></div>
-      <p class="tag original">Original<span> footage</span>, 720p</p>
-      <p class="tag before">Redrawn<span> by your browser</span></p>
-      <p class="tag after" aria-hidden="true">Redrawn<span> by your browser</span></p>
+      <p class="tag original">Then<span>: the 2009 video</span></p>
+      <p class="tag before">Now<span>: redrawn</span></p>
+      <p class="tag after" aria-hidden="true">Now<span>: redrawn</span></p>
     </div></div>
   </div>
-  <section>
-    <h2>It copies the look, not the recipe</h2>
-    <p>The curves reproduce what each picture shows. They don't explain the code that first made it: how the strands move, how they interact, or where the ghostly shapes come from. That part is still open.</p>
+  <section id="yours" data-zoom="2.2">
+    <h2>The project's calls</h2>
+    <p>You let the project choose. Scroll back up and tap to see your own version here.</p>
   </section>
+  <div class="compare mine" data-zoom="2.2" data-dim="1" hidden>
+    <div class="track"><div class="pane">
+      <div class="hole"><div class="screen"><div class="picture">
+        <canvas id="mine" width="2400" height="1350" role="img" aria-label="The waveform as your choices would have made it"></canvas>
+      </div></div></div>
+      <p class="tag original">Yours</p>
+      <p class="tag before">The real one</p>
+      <p class="tag after" aria-hidden="true">The real one</p>
+    </div></div>
+  </div>
   <footer>
-    <h2>See every line</h2>
-    <p><a href="webgl2/?scale=4&amp;autoplay=1">Open the player in 4K</a> to step through it frame by frame, or <a href="https://github.com/ekohilas/mw2-waveform">read the code</a>.</p>
-    <small>Unofficial fan project, not affiliated with or endorsed by Activision or Infinity Ward. Modern Warfare is a trademark of Activision, and the original footage belongs to Activision.</small>
+    <h2>The eye is never done</h2>
+    <p>There are still lumps in these lines to find. See any?</p>
+    <ol id="tally" aria-label="The five calls"></ol>
+    <p><a href="webgl2/?scale=4&amp;autoplay=1">Inspect it in 4K</a> or <a href="https://github.com/ekohilas/mw2-waveform">read the code</a>.</p>
+    <small>It copies the look, not how it was first made. From the <a href="https://www.youtube.com/watch?v=iXEQTZEizaQ">Modern Warfare 2 teaser</a>. Unofficial fan project, not affiliated with or endorsed by Activision or Infinity Ward. Modern Warfare is a trademark of Activision, and the original footage belongs to Activision.</small>
   </footer>
 </main>
 <details id="downloads">
@@ -221,7 +235,8 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 import { loadPack, decodeFrame, contentIndex } from './webgl2/pack.js';
 import { TraceRenderer } from './webgl2/renderer.js';
 import { stageFrame, cropFrame } from './stages.js';
-import { loadFootage } from './footage.js';
+import { loadFootage, painter } from './footage.js';
+import { Calls, firstLines } from './calls.js';
 import { items, addItem, updateItem, removeItem, percent, amount, changes } from './loading.js';
 
 const FPS = 60000 / 1001, LAST = 539;
@@ -231,9 +246,13 @@ const SLOW_MS = 24, VERY_SLOW_MS = 32;           // draw smaller when ticks take
 const SAMPLE_MS = 700, WARM_UP = 5;              // measured over this long, after this many ticks at a new size
 const $ = (id) => document.getElementById(id);
 let canvas = $('c');
-const stage = $('stage'), pictures = document.querySelectorAll('.picture'), button = $('play');
-const compare = document.querySelector('.compare'), track = compare.querySelector('.track'), pane = track.querySelector('.pane');
-const clipScreen = pane.querySelector('.screen'), besides = pane.querySelector('.before');
+const stage = $('stage'), pictures = document.querySelectorAll('#picture, .compare .picture'), button = $('play');
+const compare = document.querySelector('.compare'), mine = document.querySelector('.mine');
+/** The two windows that slide over the drawing: the original clip, and the reader's version. */
+const windows = [compare, mine].map((el) => ({ el, track: el.querySelector('.track'), pane: el.querySelector('.pane'),
+  screen: el.querySelector('.screen'), besides: el.querySelector('.before'), ready: false }));
+const old = document.querySelector('.old'), dots = document.querySelector('.dots'), lines = document.querySelector('.lines');
+const TANGLE = 141;                              // the picture that is drawn line by line
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -242,12 +261,12 @@ const smooth = (t) => t * t * (3 - 2 * t);
 // data-zoom, and data-dim, the brightness behind the text. The rest show the
 // finished picture.
 const FINISHED = { glow: 1, zoom: 1, soft: 0, dim: 0.28 };
-const screens = [...document.querySelectorAll('header, section, .compare, footer')].map((el) => {
+const allScreens = [...document.querySelectorAll('header, section, .compare, footer')].map((el) => {
   const look = { ...FINISHED };
   for (const k in look) if (el.dataset[k]) look[k] = +el.dataset[k];
   if (calm) look.zoom = 1;
   look.fit = el.tagName === 'HEADER';
-  look.gap = el === compare ? 1 : GAP;
+  look.gap = el.matches('.compare') ? 1 : +(el.dataset.gap ?? GAP);
   return { el, look };
 });
 let view = { ...FINISHED };
@@ -256,7 +275,9 @@ let view = { ...FINISHED };
 const cover = () => Math.max(innerWidth / 960, stage.clientHeight / 540);
 /** The opening screen shows the picture's whole width on a phone held upright. */
 const zoomOf = (look) => (look.fit && innerWidth < innerHeight ? innerWidth / 960 / cover() : look.zoom);
-let redraw = () => {}, clipReady = false;
+let redraw = () => {};
+/** How far the reader is through a tall scene, 0 to 1. */
+const through = (el) => { const { top, height } = el.getBoundingClientRect(); return clamp01(-top / (height - innerHeight)); };
 
 const loading = $('loading'), downloads = $('downloads');
 /** One line per download: its name, how much has arrived, and a bar. */
@@ -281,13 +302,16 @@ changes.addEventListener('change', () => {
 });
 const traces = addItem('Waveform lines'), original = addItem('Original clip', 2_910_644);   // web/original.mp4: added now, so that the percentage doesn't drop later
 
+const calls = new Calls({ calm, onChange: () => onScroll() });
+
 /** Place the view between the two screens around the middle of the window. */
 function onScroll() {
   const h = innerHeight, mid = h / 2;
+  const screens = allScreens.filter(({ el }) => !el.hidden);
   const at = screens.map(({ el }) => {
     const { top, bottom } = el.getBoundingClientRect();
     // The view holds still for as long as the window onto the clip takes to pass.
-    return el === compare ? Math.min(Math.max(mid, top + mid), bottom - mid) : (top + bottom) / 2;
+    return el.matches('.compare, .scene') ? Math.min(Math.max(mid, top + mid), bottom - mid) : (top + bottom) / 2;
   });
   let i = 0;
   while (i < at.length - 2 && at[i + 1] < mid) i++;
@@ -305,26 +329,42 @@ function onScroll() {
     const top = el.firstElementChild.getBoundingClientRect().top, bottom = [...el.querySelectorAll(':scope > :not(.behind)')].pop().getBoundingClientRect().bottom;
     clear = Math.min(clear, Math.max(top - mid, mid - bottom) / h);
   }
-  const between = i > 0 && i < screens.length - 2 ? a.gap + (b.gap - a.gap) * t : 1;
+  const between = i > 0 && i < screens.length - 2 ? a.gap + (b.gap - a.gap) * t : i > 0 ? a.gap + (0.4 - a.gap) * t : 1;   // the end has words in the middle too
   stage.style.opacity = view.dim + (between - view.dim) * smooth(clamp01((clear - 0.06) / 0.2));
-  clipScreen.style.opacity = stage.style.opacity;
+  stage.style.visibility = +stage.style.opacity < 0.01 ? 'hidden' : '';
+  // The reader's own call on what happens behind text: blurred instead of dimmed.
+  const blurred = calls.blur && view.dim < 0.5 && view.dim > 0 ? clamp01((0.95 - stage.style.opacity) / 0.5) : 0;
+  $('picture').style.filter = blurred > 0.02 ? `blur(${(12 * blurred).toFixed(1)}px)` : '';
+  if (blurred) stage.style.opacity = Math.max(stage.style.opacity, 0.8 * blurred);
   for (const p of pictures) {
     p.classList.add('placed');
     p.style.transform = `translate(-50%, -50%) scale(${view.zoom})`;
   }
-  moveWindow();
+  for (const w of windows) moveWindow(w);
+  zoomOld();
+  dots.style.setProperty('--p', calm ? 1 : through(dots));
+  calls.scroll();
   redraw();
 }
-/** Move the window onto the clip from the left to the right, between the texts above and below. */
-function moveWindow() {
-  const h = innerHeight, { top, height } = compare.getBoundingClientRect(), start = 0.32 * h;
+/** Move a window from the left to the right, between the texts above and below. */
+function moveWindow({ el, track, pane, screen, besides, ready }) {
+  if (el.hidden || !el.isConnected) return;
+  const h = innerHeight, { top, height } = el.getBoundingClientRect(), start = 0.32 * h;
   const share = (start - top) / (height - h + 2 * start), across = stage.clientWidth;
-  track.style.visibility = clipReady ? 'visible' : '';   // from then on it waits outside the screen, which is smoother than appearing
+  track.style.visibility = ready ? 'visible' : '';   // from then on it waits outside the screen, which is smoother than appearing
   const outside = pane.offsetWidth + besides.offsetWidth + 24;   // with its labels
   const x = Math.round(-outside + (across + outside + besides.offsetWidth + 24) * clamp01(share));
   pane.style.transform = `translateX(${x}px)`;
-  clipScreen.style.width = `${across}px`;
-  clipScreen.style.transform = `translateX(${-x}px)`;
+  screen.style.width = `${across}px`;
+  screen.style.transform = `translateX(${-x}px)`;
+  screen.style.opacity = stage.style.opacity;
+}
+/** The original clip, from its whole width to far too close. */
+function zoomOld() {
+  const p = through(old), whole = innerWidth < innerHeight ? innerWidth / 960 / cover() : 1, close = 1400 / 960 * 3.4 / cover();
+  const t = smooth(clamp01((p - 0.08) / 0.5)), zoom = calm ? close : whole * (close / whole) ** t;
+  old.querySelector('.picture').style.transform = `translate(-50%, -50%) scale(${zoom})`;
+  for (const chip of old.querySelectorAll('.chip')) chip.classList.toggle('on', p >= +chip.dataset.from && p < +chip.dataset.to);
 }
 addEventListener('scroll', onScroll, { passive: true });
 addEventListener('resize', onScroll);
@@ -359,8 +399,18 @@ async function start() {
   function wanted(i) {
     const slice = 2 * halfWidth(1), sliced = view.zoom >= 1 && slice < 720;
     const part = sliced ? 'slice' : 'whole';
+    const p = tracing();
+    if (p !== null && pack) {
+      const all = pack.byC.get(contentIndex(TANGLE)).n_strands ?? 416, n = Math.max(1, Math.round(all * p ** 2.2));
+      return { c: contentIndex(TANGLE), part, width: sliced ? slice : 960, scale: Math.min(most[part], fittingScale()), half: halfWidth(view.zoom), glow: view.glow, soft: 0, lines: n };
+    }
     return { c: contentIndex(i), part, width: sliced ? slice : 960, scale: Math.min(most[part], fittingScale()),
       half: halfWidth(view.zoom), glow: view.glow, soft: view.soft };
+  }
+  /** How much of the picture has been traced, while that part of the page is on screen. */
+  function tracing() {
+    const { top, bottom } = lines.getBoundingClientRect(), h = innerHeight;
+    return top < 0.6 * h && bottom > 0.7 * h ? (calm ? 1 : clamp01((-top + 0.1 * h) / (lines.offsetHeight - 1.35 * h))) : null;
   }
   const same = (a, b) => a && Object.keys(b).every((k) => a[k] === b[k]);
   /** Whether a picture is wide enough for the current zoom, with most of the room for the glow. */
@@ -368,7 +418,7 @@ async function start() {
 
   function prepare(p) {
     renderer.setScale(p.scale, p.width);
-    renderer.prepare(cropFrame(stageFrame(decodeFrame(pack, p.c), p), 480 - p.half - 1, 480 + p.half + 1));
+    renderer.prepare(cropFrame(stageFrame(p.lines ? firstLines(decodeFrame(pack, p.c), p.lines) : decodeFrame(pack, p.c), p), 480 - p.half - 1, 480 + p.half + 1));
     ready = p;
   }
   function present() {
@@ -384,6 +434,7 @@ async function start() {
     renderer.present();
     if (!shown) { document.body.classList.add('drawn'); performance.mark('first picture'); renderer.warmUp(); }
     shown = p;
+    if (p.lines) $('lines').textContent = p.lines;
     showClip();
   }
   /** Draw the current picture at once, if it isn't on screen yet. */
@@ -402,12 +453,14 @@ async function start() {
   function play() {
     if (!renderer || !has(frame)) return;
     const p = wanted(frame);
-    if (shown && shown.c === p.c && covers(shown)) {
+    if (stage.style.visibility === 'hidden') return;   // covered by the page: save the work
+    if (shown && shown.c === p.c && shown.lines === p.lines && covers(shown)) {
+      if (p.lines) return;
       const next = upcoming();
       if (!ready && has(next)) prepare(wanted(next));
       return;
     }
-    if (!ready || ready.c !== p.c || !covers(ready)) prepare(p);
+    if (!ready || ready.c !== p.c || ready.lines !== p.lines || !covers(ready)) prepare(p);
     present();
   }
   /** The output frame at which the next picture is due. */
@@ -437,13 +490,29 @@ async function start() {
   };
   // The window onto the original clip shows the drawing's own picture, whenever
   // that changes. Content c is drawing (c - 1) / 2 of the clip (reference/README.md).
-  let footage = null, near = false;
+  let footage = null, near = false, own = null;
   function showClip() {
     if (footage && near && shown) footage.show((shown.c - 1) / 2);
+    if (own?.footage && own.near && shown) own.footage.show((shown.c - 1) / 2);
   }
+  // The version the reader's own calls lead to, fetched once it is known and they get near it.
+  new IntersectionObserver(async ([e]) => {
+    if (own) own.near = e.isIntersecting;
+    if (!e.isIntersecting || calls.level === null || own?.level === calls.level || !mine.isConnected) return;
+    const w = windows[1], made = own = { level: calls.level, near: true };
+    w.ready = false;
+    try {
+      own.footage = await loadFootage(`calls/yours-${made.level}.mp4`, $('mine'), {
+        onProgress() {}, onFirst: () => { w.ready = true; moveWindow(w); }, onFail: () => { mine.hidden = true; } });
+      if (shown) own.footage.show((shown.c - 1) / 2);
+    } catch (e) { console.error(e); mine.hidden = true; onScroll(); }
+  }, { rootMargin: '150% 0px' }).observe($('yours'));
+  new IntersectionObserver(([e]) => { if (own) { own.near = e.isIntersecting; if (own.near) showClip(); else own.footage?.rest(); } }, { rootMargin: '60% 0px' }).observe(mine);
+  let nearOld = false, oldPaint = null;
+  new IntersectionObserver(([e]) => { nearOld = e.isIntersecting; if (!nearOld && !near) footage?.rest(); }).observe(old);
   new IntersectionObserver(([e]) => {
     near = e.isIntersecting;
-    showClip();
+    if (near) showClip(); else if (!nearOld) footage?.rest();
   }, { rootMargin: '60% 0px' }).observe(compare);
 
   /** Move the clock by dt ms. False until there is enough to play. */
@@ -476,6 +545,8 @@ async function start() {
       restartTiming();
     }
     play();
+    calls.tick(dt);
+    if (nearOld && footage) footage.show((contentIndex(frame) - 1) / 2);
   }
   function setPlaying(p) {
     playing = p;
@@ -521,7 +592,13 @@ async function start() {
   try {
     footage = await loadFootage('original.mp4', $('clip'), {
       onProgress: (loaded) => updateItem(original, { state: 'loading', loaded }),
-      onFirst: () => { clipReady = true; moveWindow(); },
+      onFirst: () => { windows[0].ready = true; moveWindow(windows[0]); },
+      onPicture: (picture) => {                  // the same clip, in the opening
+        if (!nearOld) return;
+        oldPaint ??= painter(old.querySelector('canvas'));
+        oldPaint(picture);
+        old.classList.add('moving');
+      },
       onFail: leaveOutClip,
     });
     updateItem(original, { state: 'done' });
@@ -532,8 +609,10 @@ async function start() {
 
 /** Leave out the window onto the clip, and the text before it. */
 function leaveOutClip() {
-  const i = screens.findIndex(({ el }) => el === compare);
-  if (i > 0) screens.splice(i - 1, 2).forEach(({ el }) => el.remove());
+  const i = allScreens.findIndex(({ el }) => el === compare);
+  if (i > 0) allScreens.splice(i - 1, 2).forEach(({ el }) => el.remove());
+  const j = allScreens.findIndex(({ el }) => el === mine);
+  if (j > 0) allScreens.splice(j, 1)[0].el.remove();
   removeItem(original);
   onScroll();
 }

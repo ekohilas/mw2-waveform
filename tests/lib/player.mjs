@@ -10,7 +10,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
 /** Static server for a checkout's root. Returns { url, close }. */
 export async function serve(root = ROOT) {
