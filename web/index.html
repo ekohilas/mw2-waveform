@@ -22,17 +22,19 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 <link rel="modulepreload" href="stages.js">
 <link rel="modulepreload" href="loading.js">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<!-- Science Gothic is a free revival of Bank Gothic, the typeface of the Modern Warfare 2 logo. Share stands in for ITC Conduit, the one in its menus.
+<!-- Science Gothic is a free revival of Bank Gothic, the typeface of the Modern Warfare 2 logo. Sofia Sans Semi Condensed stands in for ITC Conduit, the one in its menus.
+     The widths, weights and spacings below are fitted to MyFonts' own pictures of Bank Gothic Medium and ITC Conduit Regular.
      As media="print" until it has arrived, so that the text and the waveform don't wait for it. -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Science+Gothic:wdth,wght@140,500&family=Share&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Science+Gothic:wdth,wght@125,500&family=Sofia+Sans+Semi+Condensed:wght@500&display=swap" media="print" onload="this.media='all'">
 <!-- The numbers' style on its own: asking for both at once gets a file three times the size of the two. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Science+Gothic:wdth,wght@125,600&text=0123456789.,&display=swap" media="print" onload="this.media='all'">
 <style>
-  :root { color-scheme: dark; --ink: #eef6e6; --soft: #c3d1b8; --lit: #a6f25a; --gutter: max(5vw, 16px); }
+  :root { color-scheme: dark; --ink: #eef6e6; --soft: #c3d1b8; --lit: #a6f25a; --gutter: max(5vw, 16px);
+          --text: "Sofia Sans Semi Condensed", system-ui, sans-serif; }
   /* Colours from the game's own menus and scripts. --note and --note-glow are the lines that open a mission. */
   :root { --game: #fff; --game-dim: #d9d9d9; --panel: #333; --panel-lit: #808080; --bar: #000; --note: #cfc; --note-glow: #4d994d; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #000; color: var(--ink); font: 400 20px/1.55 Share, system-ui, sans-serif; overflow-x: clip; }
+  body { margin: 0; background: #000; color: var(--ink); font: 500 21px/1.48 var(--text); overflow-x: clip; }
   /* The canvas stays put behind the page. Its opacity over black is the dimming. */
   #stage { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; overflow: hidden; }
   /* The whole 16:9 picture, large enough to cover the screen. The script zooms it. */
@@ -44,11 +46,11 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   .drawn #picture img { display: none; }
   main { position: relative; overflow-x: clip; }   /* or the light on the headings widens the page on a phone */
   /* Until Science Gothic arrives: Arial about as wide, so that few lines break differently afterwards. */
-  @font-face { font-family: "Wide Arial"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); font-weight: 500; size-adjust: 157%; }
+  @font-face { font-family: "Wide Arial"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); font-weight: 500; size-adjust: 140%; }
   @font-face { font-family: "Wide Arial"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); font-weight: 600; size-adjust: 166%; }
   h1, h2, .figure { position: relative; font-family: "Science Gothic", "Wide Arial", sans-serif; line-height: 1.15; margin: 0; }
   /* Headings: the trailer's logo, white with a tight green glow. */
-  h1, h2 { --scan: 4px; font-weight: 500; font-stretch: 140%; letter-spacing: .07em; text-transform: uppercase; text-wrap: balance;
+  h1, h2 { --scan: 4px; font-weight: 500; font-stretch: 125%; letter-spacing: .08em; word-spacing: .07em; text-transform: uppercase; text-wrap: balance;
            color: #fff; text-shadow: 0 0 .08em #8ce870, 0 0 .18em #5fd63c, 0 0 .36em #3cb023; }
   h1 { font-size: clamp(24px, 4vw, 52px); }
   h2 { font-size: clamp(22px, 2.6vw, 32px); }
@@ -77,6 +79,7 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   @keyframes settle { 0%, 40% { opacity: 1; } }
   @media (forced-colors: active) { .figure { color: CanvasText; background: none; } [data-text]::before, [data-text]::after { content: none; } }
   p { margin: 16px 0 0; color: var(--game); }
+  p, small, #play, #loading, #items { letter-spacing: -.017em; word-spacing: .045em; }
   a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
   p a:is(:hover, :focus-visible) { background: var(--bar); box-shadow: 0 0 0 4px var(--bar), 0 0 0 6px var(--panel-lit); outline: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   header p, .figure + p { color: var(--note); text-shadow: 0 0 8px var(--note-glow); }
@@ -87,14 +90,14 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   section { max-width: calc(680px + 2 * var(--gutter)); margin: 0 auto; padding: 32vh var(--gutter); }
   section, header, footer { isolation: isolate; }   /* keeps ::before in front of the waveform */
   /* The line that divides the game's menus: it fades in from one side. */
-  .behind { color: var(--game-dim); font-size: 17px; margin-top: 28px; padding-top: 14px; background: linear-gradient(90deg, rgb(255 255 255 / 0.65), transparent) top / 100% 1px no-repeat; }
+  .behind { color: var(--game-dim); font-size: 18px; margin-top: 28px; padding-top: 14px; background: linear-gradient(90deg, rgb(255 255 255 / 0.65), transparent) top / 100% 1px no-repeat; }
   .still .behind { display: none; }
-  .figure + p { margin-top: 4px; font-size: 18px; }
+  .figure + p { margin-top: 4px; font-size: 19px; }
   footer { padding-top: 60vh; }
   footer p { max-width: 640px; }
-  footer small { font-size: 15px; color: var(--game-dim); max-width: 640px; margin-top: 20px; padding-right: 128px; }
+  footer small { font-size: 16px; color: var(--game-dim); max-width: 640px; margin-top: 20px; padding-right: 128px; }
   /* A selected line in the game's menus: capitals on a black bar that ends in a slanted cut and a slash. */
-  #play, #loading { position: relative; isolation: isolate; min-height: 44px; padding: 0 38px 0 18px; font: 400 20px/44px Share, system-ui, sans-serif; font-variant-numeric: tabular-nums; text-transform: uppercase;
+  #play, #loading { position: relative; isolation: isolate; min-height: 44px; padding: 0 38px 0 18px; font: 500 21px/44px var(--text); font-variant-numeric: tabular-nums; text-transform: uppercase;
           color: var(--game); background: var(--panel); border: 0; border-radius: 0; cursor: pointer; }
   #play::before, #loading::before { content: ""; position: absolute; z-index: -1; inset: 5px; background: var(--bar);
           clip-path: polygon(0 0, calc(100% - 12px) 0, calc(100% - 24px) 100%, 0 100%, 0 0, calc(100% - 7px) 0, 100% 0, calc(100% - 12px) 100%, calc(100% - 19px) 100%, calc(100% - 7px) 0); }
@@ -102,9 +105,9 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   #play { position: fixed; right: var(--gutter); bottom: 20px; }
   #play[hidden] { display: none; }
   /* The percentage, and under it, once tapped, what it is made of. */
-  #downloads { position: fixed; z-index: 2; right: var(--gutter); top: 20px; color: var(--game); font: 400 17px/1 Share, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  #downloads { position: fixed; z-index: 2; right: var(--gutter); top: 20px; color: var(--game); font: 500 18px/1 var(--text); font-variant-numeric: tabular-nums; }
   .still #downloads { display: none; }
-  #loading { width: fit-content; margin-left: auto; padding: 0 34px 0 14px; font-size: 17px; list-style: none; }
+  #loading { width: fit-content; margin-left: auto; padding: 0 34px 0 14px; font-size: 18px; list-style: none; }
   #loading::-webkit-details-marker { display: none; }
   #items { width: min(300px, 100vw - 2 * var(--gutter)); margin: 8px 0 0; padding: 4px 16px; list-style: none; background: var(--panel); }
   #items li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; padding: 12px 0; text-transform: uppercase; }
