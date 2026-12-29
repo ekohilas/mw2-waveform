@@ -34,6 +34,12 @@ export function stageFrame(fr, { glow = 1, soft = 0 }) {
   return { ...fr, b, u, look, tintSteps: fr.tintSteps / lit, haze: hazeGain === 1 ? fr.haze : fr.haze.map((h) => h * hazeGain) };
 }
 
+/** A copy of `fr` with only the first `share` of its strands. */
+export function firstLines(fr, share) {
+  const lens = fr.lens.slice(0, Math.round(fr.lens.length * share)), n = lens.reduce((a, b) => a + b, 0);
+  return { ...fr, lens, x: fr.x.slice(0, n), y: fr.y.slice(0, n), b: fr.b.slice(0, n), u: fr.u.slice(0, n) };
+}
+
 /**
  * A copy of `fr` with only the strand parts that can be seen: between x0 and x1
  * (960x540 px) and not black. A phone shows a slice of the picture, and some

@@ -29,7 +29,7 @@ runs:
       run: |
         mkdir -p "$DESTINATION/data"
         cp web/index.html web/*.js web/poster.jpg web/mesh.webp web/original.mp4 "$DESTINATION/"
-        cp -r web/webgl2 "$DESTINATION/"
+        cp -r web/webgl2 web/case "$DESTINATION/"
         cp web/data/traces.bin "$DESTINATION/data/"
 
     - name: check that every file the story page names is in the build

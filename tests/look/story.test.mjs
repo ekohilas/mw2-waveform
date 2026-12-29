@@ -45,24 +45,25 @@ test('a phone shows the whole waveform first, then a close-up', async () => {
   await page.waitForSelector('#loading', { state: 'hidden' });           // all loaded, and nobody opened the list
   const width = () => page.evaluate(() => document.getElementById('picture').getBoundingClientRect().width);
   assert.ok(Math.abs(await width() - 390) < 1, `the opening picture is ${await width()} px wide on a 390 px screen`);
-  await page.evaluate(() => document.querySelector('section:nth-of-type(2) .figure').scrollIntoView({ block: 'center' }));
+  await toScene(page, 'copy', 0.9);
   await page.waitForFunction(() => document.getElementById('picture').getBoundingClientRect().height >= innerHeight - 1);
   assert.ok(await page.evaluate(() => document.getElementById('c').getBoundingClientRect().width >= innerWidth), 'the slice drawn covers the screen');
   await page.close();
 });
 
-/** Scroll until the window onto the clip has gone `share` of its way. */
-const toWindow = (page, share) => page.evaluate((share) => {
-  const { top, height } = document.querySelector('.compare').getBoundingClientRect(), h = innerHeight;
-  scrollTo(0, scrollY + top - 0.32 * h + share * (height - 0.36 * h));
+/** Scroll until `share` of a scene has passed. */
+const toScene = (page, name, share) => page.evaluate(([name, share]) => {
+  const { top, height } = document.querySelector(`[data-scene="${name}"]`).getBoundingClientRect();
+  scrollTo(0, scrollY + top + share * (height - innerHeight));
   // The page hears of it in the next screen update.
   return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-}, share);
+}, [name, share]);
+const toWindow = (page, share) => toScene(page, 'compare', share);
 const openWindow = async (page) => {
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForSelector('#play:not([hidden])');
   await toWindow(page, 0.5);
-  await page.waitForFunction(() => document.querySelector('.track').style.visibility === 'visible', null, { timeout: 60_000 });
+  await page.waitForFunction(() => document.getElementById('original').style.visibility === 'visible', null, { timeout: 60_000 });
 };
 
 test('the window onto the original clip moves from left to right, over the same place in the picture', async (t) => {
@@ -71,17 +72,18 @@ test('the window onto the original clip moves from left to right, over the same 
     await openWindow(page);
     await page.evaluate(() => document.getElementById('play').click());   // drawing in software would slow this down
     let last = -Infinity;
-    for (const share of [0.02, 0.25, 0.5, 0.75, 0.98]) {
+    for (const share of [0.1, 0.35, 0.5, 0.65, 0.9]) {
       await toWindow(page, share);
       const { left, right, apart } = await page.evaluate(() => {
-        const box = (q) => document.querySelector(q).getBoundingClientRect(), a = box('#picture'), b = box('.pane .picture');
-        return { left: box('.pane').left, right: box('.pane').right, apart: Math.max(...['left', 'top', 'width', 'height'].map((k) => Math.abs(a[k] - b[k]))) };
+        const box = (q) => document.querySelector(q).getBoundingClientRect(), a = box('#picture'), b = box('#original .picture');
+        const [, right, , left] = document.getElementById('original').style.clipPath.match(/[\d.]+/g).map((v) => v / 100 * innerWidth);
+        return { left, right: innerWidth - right, apart: Math.max(...['left', 'top', 'width', 'height'].map((k) => Math.abs(a[k] - b[k]))) };
       });
       assert.ok(apart < 1, `at ${share} the clip is ${apart} px off the drawing`);
-      assert.ok(Math.abs(right - left - viewport.width / 2) < 1, `the window is ${right - left} px wide on a ${viewport.width} px screen`);
-      assert.ok(left > last, `at ${share} the window is at ${left} px, after ${last} px`);
-      if (share === 0.02) assert.ok(right < 0, 'it comes in from outside the screen');
-      if (share === 0.98) assert.ok(left > viewport.width, 'it leaves the screen');
+      if (share > 0.3 && share < 0.7) assert.ok(Math.abs(right - left - viewport.width / 2) < 1, `the window is ${right - left} px wide on a ${viewport.width} px screen`);
+      assert.ok(left >= last, `at ${share} the window is at ${left} px, after ${last} px`);
+      if (share === 0.1) assert.equal(left, 0, 'it comes in from the left');
+      if (share === 0.9) assert.equal(right, viewport.width, 'it leaves on the right');
       last = left;
     }
   }
@@ -159,8 +161,8 @@ test('a browser that can\'t decode the clip leaves the window out and plays on',
     await page.addInitScript(way);
     await page.goto(`${site.url}/web/index.html`);
     await page.waitForSelector('#play:not([hidden])');
-    await page.evaluate(() => document.querySelector('.compare')?.scrollIntoView());
-    await page.waitForFunction(() => !document.querySelector('.compare'));
+    await page.evaluate(() => document.querySelector('[data-scene="compare"]')?.scrollIntoView());
+    await page.waitForFunction(() => !document.querySelector('[data-scene="compare"]'));
     assert.equal(await page.textContent('#play'), 'Pause');
   }
 });
@@ -170,9 +172,9 @@ test('without WebGL2 the story leaves the window out', async (t) => {
   await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForSelector('.still');
-  assert.equal(await page.locator('.compare').count(), 0);
+  assert.equal(await page.locator('[data-scene="compare"]').count(), 0);
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-  assert.match(await page.textContent('footer'), /See every line/);
+  assert.match(await page.textContent('footer'), /The look is solved/);
 });
 
 test('each picture is drawn over two screen updates, also while scrolling', async (t) => {
@@ -219,9 +221,9 @@ test('headings and numbers stay hidden until they are on screen, then arrive, al
   assert.equal(await waiting(), await page.evaluate(() => document.querySelectorAll('h2, .figure').length), 'all below the opening screen wait');
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await page.waitForFunction(() => document.querySelector('footer h2.arrive:not(.waiting)'));
-  for (const i of [5, 1]) {                      // back up: these were jumped over
-    await page.evaluate((n) => document.querySelector(`section:nth-of-type(${n})`).scrollIntoView({ block: 'center' }), i);
-    await page.waitForFunction((n) => document.querySelectorAll(`section:nth-of-type(${n}) .arrive:not(.waiting)`).length === 2, i);
+  for (const name of ['copy', 'evidence']) {     // back up: these were jumped over
+    await toScene(page, name, 0.1);
+    await page.waitForFunction((n) => document.querySelector(`[data-scene="${n}"] h2`).matches(':is(.arrive, .passed):not(.waiting)'), name);
   }
   assert.equal(await page.evaluate(() => innerWidth), 390, 'the light on the headings does not widen the page');
   await page.close();
@@ -233,7 +235,8 @@ test('headings are typed out without moving the page, and end as plain text', as
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForFunction(() => document.querySelector('h1.cooling'));
   const seen = await page.evaluate(async () => {
-    const h2 = document.querySelector('h2'), text = h2.textContent, before = h2.offsetHeight, counts = [];
+    const h2 = document.querySelector('footer h2'),   // a long one: a slow machine sees few updates of a short one
+      text = h2.textContent, before = h2.offsetHeight, counts = [];
     h2.scrollIntoView({ block: 'center' });
     while (!h2.matches('.cooling')) {
       await new Promise(requestAnimationFrame);
