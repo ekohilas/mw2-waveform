@@ -34,7 +34,7 @@ https://github.com/user-attachments/assets/31d172bf-0020-4b7c-8d95-98a52c842233
 | render | command | fine SSIM | score |
 |---|---|---|---|
 | smooth lines, 1080p, no codec | see `docs/smooth-lines.md` | 0.937 | 0.968 |
-| sharper lines, colours and fine lines (current), 960×540 in the player | see `docs/fine-lines.md` | **0.96** | **0.981** |
+| sharper lines, colours and fine lines (current), 960×540 in the player | see `docs/fine-lines.md` | **0.97** | **0.983** |
 | one free point per pixel column (overfit, replaced), 1080p, no codec | see `docs/inverse.md` | 0.984 | 0.986 |
 | parametric style-only renderer (baseline) | `python -m src.render` | 0.429 | 0.666 |
 
@@ -119,7 +119,7 @@ Calibration baselines:
 | `src/encode.py` | ffmpeg sinks: H.264 or 10-bit SVT-AV1, BT.709 tv-range, optional level compensation; PNG dirs |
 | `src/render.py`, `waveform.py`, `frame.py`, `raster.py`, `events.py`, `params/` | parametric renderer |
 | `src/fit/` | fitting tools for the parametric renderer |
-| `tools/trace/` | fitters (`smooth.py`, then `finish.py`, `detail.py` and `recolour.py`, current; `fit.py`, older), check on hidden parts and fine detail (`heldout.py`), torch metrics (validated against the scorer), pipeline check |
+| `tools/trace/` | fitters (`smooth.py`, then `finish.py`, `detail.py`, `relight.py` and `recolour.py`, current; `fit.py`, older), check on hidden parts and fine detail (`heldout.py`), torch metrics (validated against the scorer), pipeline check |
 | `tools/analysis/`, `tools/audio/` | measurement scripts behind `docs/analysis.md` and `docs/audio.md` |
 | `tools/score.py`, `tools/extract_ref.sh` | scorer and reference extraction |
 | `web/index.html`, `web/stages.js`, `web/loading.js`, `web/footage.js` | the site's front page: scrolling story of how it was made, over the live waveform |
