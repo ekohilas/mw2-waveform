@@ -5,8 +5,15 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { ROOT, serve, launch, openPlayer } from '../lib/player.mjs';
+import { clipDrawings } from './clip.mjs';
 
 let site, browser;
+/** A page that is closed after the test, even a failed one: each keeps a whole processor busy. */
+async function open(t, options = { viewport: { width: 1280, height: 720 } }) {
+  const page = await browser.newPage(options);
+  t.after(() => page.close());
+  return page;
+}
 before(async () => { site = await serve(); browser = await launch(); });
 after(async () => { await browser?.close(); await site?.close(); });
 
@@ -44,8 +51,131 @@ test('a phone shows the whole waveform first, then a close-up', async () => {
   await page.close();
 });
 
-test('each picture is drawn over two screen updates, also while scrolling', async () => {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+/** Scroll until the window onto the clip has gone `share` of its way. */
+const toWindow = (page, share) => page.evaluate((share) => {
+  const { top, height } = document.querySelector('.compare').getBoundingClientRect(), h = innerHeight;
+  scrollTo(0, scrollY + top - 0.32 * h + share * (height - 0.36 * h));
+  // The page hears of it in the next screen update.
+  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+}, share);
+const openWindow = async (page) => {
+  await page.goto(`${site.url}/web/index.html`);
+  await page.waitForSelector('#play:not([hidden])');
+  await toWindow(page, 0.5);
+  await page.waitForFunction(() => document.querySelector('.track').style.visibility === 'visible', null, { timeout: 60_000 });
+};
+
+test('the window onto the original clip moves from left to right, over the same place in the picture', async (t) => {
+  for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+    const page = await open(t, { viewport });
+    await openWindow(page);
+    await page.evaluate(() => document.getElementById('play').click());   // drawing in software would slow this down
+    let last = -Infinity;
+    for (const share of [0.02, 0.25, 0.5, 0.75, 0.98]) {
+      await toWindow(page, share);
+      const { left, right, apart } = await page.evaluate(() => {
+        const box = (q) => document.querySelector(q).getBoundingClientRect(), a = box('#picture'), b = box('.pane .picture');
+        return { left: box('.pane').left, right: box('.pane').right, apart: Math.max(...['left', 'top', 'width', 'height'].map((k) => Math.abs(a[k] - b[k]))) };
+      });
+      assert.ok(apart < 1, `at ${share} the clip is ${apart} px off the drawing`);
+      assert.ok(left > last, `at ${share} the window is at ${left} px, after ${last} px`);
+      if (share === 0.02) assert.ok(right < 0, 'it comes in from outside the screen');
+      if (share === 0.98) assert.ok(left > viewport.width, 'it leaves the screen');
+      last = left;
+    }
+  }
+});
+
+test('the clip keeps running next to the drawing, in step with it', async (t) => {
+  const page = await open(t, { viewport: { width: 640, height: 360 } });
+  await openWindow(page);
+  // Note which picture each side shows at every screen update, through the end of
+  // the animation. Drawing takes no time here: the software renderer is too slow.
+  const pairs = await page.evaluate(async () => {
+    const { TraceRenderer: { prototype } } = await import('/web/webgl2/renderer.js');
+    const { prepare, present } = prototype, gl = WebGL2RenderingContext.prototype, { texImage2D } = gl;
+    let c = 0, next = 0;
+    prototype.prepare = (fr) => { next = fr.c; };
+    prototype.present = () => { c = next; };
+    gl.texImage2D = function (...args) {
+      const frame = args.at(-1);
+      if (frame instanceof VideoFrame) window.clipShows = Math.round(frame.timestamp * 30000 / 1001 / 1e6);
+      return texImage2D.apply(this, args);
+    };
+    const pairs = [];
+    for (let i = 0; i < 660; i++) {
+      await new Promise(requestAnimationFrame);
+      pairs.push([(c - 1) / 2, window.clipShows]);
+    }
+    Object.assign(prototype, { prepare, present });
+    return pairs.slice(60);
+  });
+  const off = pairs.filter(([drawing, clip]) => drawing !== clip), seen = new Set(pairs.map(([, clip]) => clip)).size;
+  t.diagnostic(`${off.length} of ${pairs.length} screen updates differ; the clip showed ${seen} pictures`);
+  assert.ok(off.length <= pairs.length / 50, `out of step: ${JSON.stringify(off.slice(0, 20))}`);
+  assert.ok(seen > 250, `the clip showed only ${seen} pictures`);
+
+  // The picture with that number is the reference clip's. A WebGL canvas can be
+  // read only until the screen update ends.
+  const [d, green] = await page.evaluate(() => new Promise((resolve) => {
+    const gl = WebGL2RenderingContext.prototype, { drawArrays } = gl;
+    gl.drawArrays = function (...args) {
+      drawArrays.apply(this, args);
+      if (this.canvas.id !== 'clip') return;
+      gl.drawArrays = drawArrays;
+      const c = new OffscreenCanvas(960, 540).getContext('2d', { willReadFrequently: true });
+      c.drawImage(this.canvas, 0, 0, 960, 540);
+      resolve([window.clipShows, [...c.getImageData(0, 0, 960, 540).data].filter((_, i) => i % 4 === 1)]);
+    };
+  }));
+  const levels = [];
+  for await (const { data } of clipDrawings()) levels.push(green.reduce((sum, v, i) => sum + Math.abs(v - data[3 * i + 1]), 0) / green.length);
+  const best = levels.indexOf(Math.min(...levels));
+  t.diagnostic(`drawing ${d} is ${levels[d].toFixed(2)} levels from the reference clip's`);
+  assert.equal(best, d, 'the clip shows another picture than its number says');
+});
+
+test('the clip is fetched only after the traces', async (t) => {
+  const page = await open(t, { viewport: { width: 390, height: 844 } });
+  await page.goto(`${site.url}/web/index.html`);
+  const [traces, clip] = await (await page.waitForFunction(() => {
+    const found = [/traces\.bin/, /original\.mp4/].map((name) => performance.getEntriesByType('resource').find((e) => name.test(e.name)));
+    return found.every(Boolean) && found.map((e) => e.toJSON());
+  })).jsonValue();
+  assert.ok(clip.startTime >= traces.responseEnd, `asked for at ${clip.startTime} ms, and the traces were done at ${traces.responseEnd} ms`);
+});
+
+test('a browser that can\'t decode the clip leaves the window out and plays on', async (t) => {
+  const ways = [
+    () => { delete window.VideoDecoder; },
+    () => {                                      // a decoder that takes the clip and then gives up on it, as in Safari 17
+      const Chunk = EncodedVideoChunk;
+      window.EncodedVideoChunk = function (o) { return new Chunk({ ...o, data: new Uint8Array(50) }); };
+    },
+  ];
+  for (const way of ways) {
+    const page = await open(t);
+    await page.addInitScript(way);
+    await page.goto(`${site.url}/web/index.html`);
+    await page.waitForSelector('#play:not([hidden])');
+    await page.evaluate(() => document.querySelector('.compare')?.scrollIntoView());
+    await page.waitForFunction(() => !document.querySelector('.compare'));
+    assert.equal(await page.textContent('#play'), 'Pause');
+  }
+});
+
+test('without WebGL2 the story leaves the window out', async (t) => {
+  const page = await open(t);
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+  await page.goto(`${site.url}/web/index.html`);
+  await page.waitForSelector('.still');
+  assert.equal(await page.locator('.compare').count(), 0);
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  assert.match(await page.textContent('footer'), /See every line/);
+});
+
+test('each picture is drawn over two screen updates, also while scrolling', async (t) => {
+  const page = await open(t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await page.clock.install({ time: 0 });
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForFunction(() => !document.getElementById('play').hidden);
@@ -78,7 +208,6 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
     const together = calls.filter((c, i) => i && c.name === 'present' && c.t === calls[i - 1].t).length;
     assert.ok(together <= 2, `${what}: ${together} of ${shown} pictures were drawn in a single update`);
   }
-  await page.close();
 });
 
 test('headings and numbers stay hidden until they are on screen, then arrive, also after a jump', async () => {
@@ -105,9 +234,9 @@ test('with reduced motion, headings and numbers are there from the start', async
   await page.close();
 });
 
-test('the loading text shows the share of the traces that has arrived, and a tap what is loading, then goes away', async () => {
+test('the loading text shows the share of the traces and the clip that has arrived, and a tap what is loading, then goes away', async () => {
   const traces = fs.readFileSync(path.join(ROOT, 'web/data/traces.bin'));
-  const half = Math.ceil(traces.length / 2);
+  const half = Math.ceil(traces.length / 2), all = traces.length + fs.statSync(path.join(ROOT, 'web/original.mp4')).size;
   let finish;
   // Sends the first half, and the rest when told to.
   const slow = http.createServer((req, res) => {
@@ -125,7 +254,7 @@ test('the loading text shows the share of the traces that has arrived, and a tap
     await page.route('https://fonts.googleapis.com/**', (route) => route.abort());   // a font that arrives halfway changes the text's width
     await page.goto(`${site.url}/web/index.html`);
     const reads = (text) => page.waitForFunction((t) => document.getElementById('loading').textContent === t, text);
-    await reads('Loading 50%');
+    await reads(`Loading ${Math.floor(100 * half / all)}%`);
     const box = await page.locator('#loading').boundingBox();
     assert.ok(box.y < 40 && box.x > 195 && box.x + box.width <= 390, `the text is at ${JSON.stringify(box)}, not in the top right`);
 
@@ -136,14 +265,14 @@ test('the loading text shows the share of the traces that has arrived, and a tap
     await list.waitFor();
     const size = (n) => (n / 1e6).toFixed(1), total = `${size(traces.length)} MB`;
     assert.deepEqual(await list.locator('li').evaluateAll((all) => all.map((li) => [li.firstChild.textContent, li.querySelector('span').textContent])),
-      [['Waveform lines', `${size(Math.floor(half / 1e5) * 1e5)} of ${total}`]]);
+      [['Waveform lines', `${size(Math.floor(half / 1e5) * 1e5)} of ${total}`], ['Original clip', 'Waiting']]);
     const opened = await list.boundingBox();
     assert.ok(opened.x >= 0 && opened.x + opened.width <= 390, `the list is at ${JSON.stringify(opened)}, not all on screen`);
     assert.deepEqual(await page.locator('#loading').boundingBox(), box, 'the text stays put when the list opens');
 
     finish();
     await reads('Loading 100%');
-    assert.equal(await list.locator('span').textContent(), total, 'the open list follows the download');
+    assert.equal(await list.locator('span').first().textContent(), total, 'the open list follows the download');
     assert.ok(await list.isVisible(), 'the list stays while someone may be reading it');
     await page.locator('#loading').tap();
     await page.waitForSelector('#loading', { state: 'hidden' });
