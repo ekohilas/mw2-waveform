@@ -531,7 +531,7 @@ async function start() {
   try {
     footage = await loadFootage('original.mp4', $('clip'), {
       onProgress: (loaded) => updateItem(original, { state: 'loading', loaded }),
-      onFirst: () => {},
+      onFirst: () => { story.clipReady(); onScroll(); },
       onFail: leaveOutClip,
     });
     updateItem(original, { state: 'done' });

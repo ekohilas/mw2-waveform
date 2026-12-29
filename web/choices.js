@@ -317,11 +317,11 @@ export function createStory({ onReady }) {
       scrollTo({ top: el.offsetTop + 0.62 * el.offsetHeight, behavior: 'instant' });
     });
   }
-  let filled = 0;
+  let filled = 0, clipReady = false;
 
   function showWindow(at) {
     const round = at && ROUNDS[at.round];
-    pane.style.visibility = round ? 'visible' : 'hidden';
+    pane.style.visibility = round && clipReady ? 'visible' : 'hidden';   // never an empty window
     rounds.forEach((li, i) => { li.className = !at ? '' : i === at.round ? 'on' : i < at.round ? 'past' : ''; });
     if (!round) return;
     const W = round.width * w, H = round.height * h, t = clamp01(at.share);
@@ -336,6 +336,8 @@ export function createStory({ onReady }) {
   }
 
   return {
+    /** There is a picture of the clip to show. */
+    clipReady() { clipReady = true; },
     /** The picture has no clip to compare with. */
     leaveOut(id) {
       const i = steps.findIndex(({ el }) => el.id === id);
