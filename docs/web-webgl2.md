@@ -95,6 +95,7 @@ connection with the traces and hold up the first picture.
 | **the same, rounded by visibility and coded** | **3.7 MB** |
 | the same with the finer tint (`recolour.py`) | 4.5 MB |
 | and with the fine lines (`docs/fine-lines.md`) | 5.3 MB |
+| and with their brightness fitted for less glow (`relight.py`) | 5.6 MB |
 
 Of the 3.7 MB, the curves take 3.24, the tint 0.35 and the haze 0.12.
 
@@ -127,7 +128,9 @@ geometry and the FFT's wrap-around periods are the same as in Python.
 2. **Splat.** Each sample is a 2×2 point sprite centred on `floor(p) + 1`.
    The fragment weight is `(1 − |dx|)(1 − |dy|)`, which is exactly the
    bilinear splat, accumulated with additive float blending. The splat
-   buffer's r, g and b channels hold width layers 0, 1 and 2.
+   buffer's r, g and b channels hold width layers 0, 1 and 2, and a holds
+   the part of layer 0 that glows: `b / (b + glow_b)` of a sample's light, so
+   that faint lines stay thin (`docs/fine-lines.md`).
 3. **Wide strokes (layer 2, `soft_sigma[1]`, 7 trace px).** The layer is
    box-binned by D, a power of 2 with `S / D ≥ 3`. It is blurred on the
    binned grid with a periodic kernel, then bilinearly upsampled. The bin and
@@ -141,7 +144,8 @@ geometry and the FFT's wrap-around periods are the same as in Python.
    `hypot(soft_sigma[0], σ_k)`, one channel per k. While the blur stays at
    least 3 bins wide, the layer is binned like the wide glow (mostly 2×2 at
    4K, never at 960×540).
-5. **Sharp strands (layer 0).** Blurred by the three σ_k at full resolution,
+5. **Sharp strands (layer 0).** Channel r is blurred by σ_0, the thin core, and
+   channel a by the wider σ_k. That is done at full resolution,
    except at 4K: there the wide one (2.2 trace px) is blurred in layer 1's 2×2
    bins and added to that layer, which saves almost half of all blur reads.
    Equal σ_k, true for every fitted look (`σ[1] = σ[2]`), share one kernel.
@@ -292,7 +296,7 @@ once and this version three times, over two sessions:
 ## Known gaps
 
 - **The pictures above are compared with the Python renderer, not the
-  trailer.** Against the trailer the player scores 0.9811 at 960×540 (see
+  trailer.** Against the trailer the player scores 0.9828 at 960×540 (see
   `docs/look-tests.md`), the same as the uncompressed Python render. It scored
   0.9825 with the older, overfit traces (`docs/smooth-lines.md`).
 - **Colour management.** The browser shows the canvas as sRGB. The Python
