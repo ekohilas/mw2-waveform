@@ -7,8 +7,9 @@ compresses that like the clip, at eight positions of the block grid, and measure
 how far each pixel moves. What the clip shows in a place counts as drawn only if it
 stands out from that (tidy.py for lines, evencolour.py for colours).
 
-The file it writes holds, for each drawing, the noise of Y, Cb and Cr (root mean
-square, in levels) on cells of 2x2 clip px.
+The file it writes holds, for each drawing, the noise (root mean square, in levels) on
+cells of 2x2 clip px: of Y, Cb and Cr, then of how far Cb and Cr differ from their average
+over the smallest area in AREAS, and that average from the one over the next area, and so on.
 
     python -m tools.trace.noise --traces out/traces --jobs 4 --out /tmp/noise.npy      # about 3 min
 """
@@ -37,6 +38,8 @@ from tools.trace import smooth as S  # noqa: E402
 from tools.trace.fit import CONTENT  # noqa: E402
 
 W, H = G.W, G.H
+AREAS = 2.0, 4.0, 8.0       # sigmas in colour px (2 clip px) over which evencolour.py averages colours
+FAINT = 22          # darker light than this (Y) has no colour to speak of
 QUIET = 0.3         # noise that is left everywhere, levels
 
 
@@ -63,6 +66,15 @@ def draw(job):
     return yuv(rgb.permute(1, 2, 0).numpy())
 
 
+def average(v, light, sigma):
+    """Colours v averaged over an area, by how bright each pixel is."""
+    return cv2.GaussianBlur(v * light, (0, 0), sigma) / cv2.GaussianBlur(light, (0, 0), sigma)
+
+
+def light_of(y):
+    return np.clip(y - FAINT, 0, 80) + 0.01
+
+
 def encode(raw, shift, folder):
     """The drawings after compression with the block grid moved by `shift`. Each is two frames, as in the clip."""
     out = os.path.join(folder, f"{shift}.mp4")
@@ -77,14 +89,14 @@ def encode(raw, shift, folder):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--traces", default=T.TRACE_DIR)
-    ap.add_argument("--out", required=True, help=".npy: [270, 3, 360, 640]")
+    ap.add_argument("--out", required=True, help=".npy: [270, 9, 360, 640]")
     ap.add_argument("--jobs", type=int, default=1)
     args = ap.parse_args()
     n, size = len(CONTENT), H * 3 // 2 * W
     with multiprocessing.get_context("spawn").Pool(args.jobs) as pool:
         clean = b"".join(pool.imap(draw, ((c, args.traces) for c in CONTENT), 4))
     before = G.planes(np.frombuffer(clean, np.uint8).reshape(n, H * 3 // 2, W))
-    total = np.zeros((n, 3, H // 2, W // 2), np.float32)
+    total = np.zeros((n, 3 + 2 * len(AREAS), H // 2, W // 2), np.float32)
     with tempfile.TemporaryDirectory() as tmp:
         raw = os.path.join(tmp, "clean.yuv")
         with open(raw, "wb") as f:
@@ -95,12 +107,19 @@ def main():
             if len(data) != n * size:
                 sys.exit(f"{len(data) / size} frames came back instead of {n}")
             return G.planes(np.frombuffer(data, np.uint8).reshape(n, H * 3 // 2, W))
-        with ThreadPoolExecutor(args.jobs) as pool:
+        with ThreadPoolExecutor(args.jobs) as pool, ThreadPoolExecutor(args.jobs) as workers:
             for after in pool.map(one, G.SHIFTS):
-                for k, (a, b) in enumerate(zip(before, after)):
-                    for d in range(n):
-                        e = (a[d].astype(np.float32) - b[d]) ** 2
-                        total[d, k] += G.small(e[None])[0] if k == 0 else e
+                def add(d):
+                    e = [b[d].astype(np.float32) - a[d] for a, b in zip(before, after)]
+                    last = e[1:]
+                    light = light_of(G.small(before[0][d][None])[0])
+                    e = [np.sqrt(G.small(e[0][None] ** 2)[0])] + e[1:]
+                    for s in AREAS:
+                        wide = [average(v, light, s) for v in e[1:3]]
+                        e += [v - w for v, w in zip(last, wide)]
+                        last = wide
+                    total[d] += np.square(e)
+                list(workers.map(add, range(n)))
     np.save(args.out, np.sqrt(total / len(G.SHIFTS) + QUIET ** 2).astype(np.float16))
     print(f"{args.out}: median noise of the noisiest 10 % of pixels {[round(float(np.median(v[v > np.percentile(v, 90)])), 2) for v in np.sqrt(total[::9] / len(G.SHIFTS)).transpose(1, 0, 2, 3)]}")
 

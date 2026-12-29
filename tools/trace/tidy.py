@@ -61,12 +61,15 @@ CLOUD = 16.0        # half-width from which it's a cloud and not a stroke
 MIDDLE, BUNDLE = 360, 14    # row of the centre line, and how far from it lines overlap too much to tell strokes apart
 DARK_SIDES = 0.45   # share of the stroke's light that its surroundings may have
 EVEN = 3.0          # sigma of the smoothing of a stroke's middle line and width
+SHARES = 0.7, 0.0   # ... or this share of its half-width, if that is more. The first that works is used
 EDGE = 1.2          # how far the outermost line of a bundle is from the stroke's edge
+INTO = 2            # control points that a line goes on into a thick stroke, so that it keeps its bend there
 GAP = 3.2           # widest gap between lines of a bundle
-BUNDLE_KNOT = 10.0  # px of a stroke per control point of its brightness
+BUNDLE_KNOT = 8.0  # px of a stroke per control point of its brightness
 # --- fit
 ITERS = 60
 BEND, UNEVEN = 2e-5, 1e-3       # five times detail.py's
+STIFF = 5e-5        # price of bends in how bright, where and how wide a thick stroke is
 INVENT = 6.0        # price of streaks where the clip has none
 PLAIN = 5.0         # levels of fine detail (between the two sigmas below) above which the clip isn't plain
 FINE = 0.7, 2.5
@@ -158,7 +161,8 @@ def longest_paths(skeleton):
 
 
 def thick_strokes(rgb):
-    """Middle line and half-width of the clip's thick strokes: a list of (x, y, h) with points 0.5 px apart."""
+    """Middle line and half-width of the clip's thick strokes: a list with, for each
+    stroke, one (x, y, h) per smoothing in SHARES. Its points are 0.5 px apart."""
     g = rgb[..., 1].astype(np.float32)
     b = cv2.GaussianBlur(g, (0, 0), 0.8)
     peak = cv2.GaussianBlur(cv2.dilate(b, np.ones((13, 13))), (0, 0), 3)
@@ -175,13 +179,14 @@ def thick_strokes(rgb):
         h = r[q[:, 1], q[:, 0]]
         if np.hypot(np.diff(x), np.diff(y)).sum() < 4 or not THICK < h.max() < CLOUD:
             continue
-        x, y, h = (bell(v, EVEN * ZOOM) for v in (x, y, h))
+        raw = x, y, h
+        x, y, h = (bell(v, EVEN * ZOOM) for v in raw)
         nx, ny = across(x, y)
         at = lambda o: sample(g, x + o * nx, y + o * ny)
         light = np.median([at(o * h) for o in np.linspace(-0.55, 0.55, 7)], 0)
         sides = np.maximum(at(h + 3.5), at(-h - 3.5))
         if (sides < DARK_SIDES * light).mean() > 0.6:
-            out.append((x, y, h))
+            out.append([(x, y, h) if k * h.max() <= EVEN else tuple(bell(v, k * h.max() * ZOOM) for v in raw) for k in SHARES])
     return out
 
 
@@ -246,11 +251,14 @@ def pieces(x):
 class Tidy(R.Relight):
     """self.strands: the lines of smooth.py, then the bundles (n_lines covers both), then the fine lines."""
 
-    def __init__(self, bgr, strands, n_fine, haze, tint, look, noise, skip=()):
+    def __init__(self, bgr, strands, n_fine, haze, tint, look, noise, use=None):
         rgb = np.ascontiguousarray(bgr[..., ::-1])
         luma = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32)
         noise = cv2.resize(noise.astype(np.float32), (rgb.shape[1], rgb.shape[0]))
-        strokes = [q for i, q in enumerate(thick_strokes(rgb)) if i not in skip]
+        # use: which smoothing each stroke has, or None for a stroke that stays a pile
+        found = thick_strokes(rgb)
+        self.use = [0] * len(found) if use is None else use
+        strokes = [q[k] for q, k in zip(found, self.use) if k is not None]
         self.strokes = strokes
         area = np.zeros(luma.shape, np.float32)              # where the bundles take over
         for x, y, h in strokes:
@@ -296,8 +304,10 @@ class Tidy(R.Relight):
             return [w]
         out = []
         for r in np.split(np.arange(len(on)), np.nonzero(np.diff(on))[0] + 1):
-            c = {k: w[k][r].copy() for k in "xybu"}
-            if on[r[0]] and len(r) >= 4 and c["b"].max() > 0.01:
+            if not on[r[0]] or w["b"][r].max() <= 0.01:
+                continue
+            c = {k: w[k][max(0, r[0] - INTO):r[-1] + 1 + INTO].copy() for k in "xybu"}
+            if len(c["x"]) >= 4:
                 c["m"] = max(4, math.ceil(np.hypot(np.diff(c["x"]), np.diff(c["y"])).sum() / S.VSTEP) + 1)
                 out.append(c)
         return out
@@ -334,7 +344,7 @@ class Tidy(R.Relight):
         fixed0 = (ids >= self.start) & (ids < self.n_lines)
         begin = {k: P[k].detach().clone() for k in ("y", "gap", "x0")}
         opt = torch.optim.Adam([{"params": [self.strength], "lr": 0.06}, {"params": [P["y"], P["x0"]], "lr": 0.04}, {"params": [P["gap"]], "lr": 0.02},
-                                {"params": [P["beta"], P["om"]], "lr": 0.08}, {"params": [self.even], "lr": 0.15}, {"params": [self.shape], "lr": 0.06}])
+                                {"params": [P["beta"], P["om"]], "lr": 0.08}, {"params": [self.even], "lr": 0.3}, {"params": [self.shape], "lr": 0.3}])
         sch = torch.optim.lr_scheduler.LambdaLR(opt, lambda i: 0.1 + 0.45 * (1 + math.cos(math.pi * i / iters)))
         ref, inner = self.ref.rgb, sid[2:] == sid[:-2]
         streaks = lambda v: S.soften(v, FINE[0]) - S.soften(v, FINE[1])
@@ -352,15 +362,15 @@ class Tidy(R.Relight):
             L = L + 1e-4 * self.strength.abs().sum() / 100
             L = L + INVENT * (streaks(M.luma(out)[None])[0].abs() * plain).sum() / 255 / n
             if self.knots > 2:
-                L = L + UNEVEN * (self.even[2:] - 2 * self.even[1:-1] + self.even[:-2]).abs().sum()
-                L = L + UNEVEN * (self.shape[:, 2:] - 2 * self.shape[:, 1:-1] + self.shape[:, :-2]).abs().sum()
+                L = L + STIFF * (self.even[2:] - 2 * self.even[1:-1] + self.even[:-2]).abs().sum()
+                L = L + STIFF * (self.shape[:, 2:] - 2 * self.shape[:, 1:-1] + self.shape[:, :-2]).abs().sum()
             opt.zero_grad()
             L.backward()
             opt.step()
             sch.step()
             with torch.no_grad():
                 self.strength.clamp_(-3, 1)
-                self.shape.clamp_(-2, 2)
+                self.shape.clamp_(-3, 3)
                 P["y"][fixed], P["gap"][fixed], P["x0"][fixed0] = begin["y"][fixed], begin["gap"][fixed], begin["x0"][fixed0]
         self.store(P)
         self.shape = torch.zeros_like(self.shape)                    # the stored lines have moved
@@ -371,22 +381,25 @@ class Tidy(R.Relight):
 
 
     def errors(self, out):
-        """For each thick stroke: how far the picture `out` is from the clip there, in levels. Fine detail doesn't count."""
-        blur = lambda v: cv2.GaussianBlur(v, (0, 0), 1.5)
-        d = np.abs(blur(M.luma(out).numpy()) - blur(self.ref.ly.numpy()))
+        """For each thick stroke, how far the picture `out` is from the clip: in light, and in dents and streaks inside. In levels."""
+        blur = lambda v, k: cv2.GaussianBlur(v, (0, 0), k)
+        a, b = M.luma(out).numpy(), self.ref.ly.numpy()
+        light = np.abs(blur(a, 1.5) - blur(b, 1.5))
+        dents = ((blur(a, 1) - blur(a, 4)) - (blur(b, 1) - blur(b, 4))) ** 2
         res = []
         for x, y, h in self.strokes:
-            m = np.zeros(d.shape, np.uint8)
+            m = np.zeros((2, *a.shape), np.uint8)
             for px, py, ph in zip(x[::2], y[::2] - self.y0 * S.CLIP, h[::2]):
-                cv2.circle(m, (round(px), round(py)), round(1.6 * ph + 2), 1, -1)
-            res.append(float(d[m > 0].mean()))
+                for k, size in enumerate((1.6 * ph + 2, 0.85 * ph)):
+                    cv2.circle(m[k], (round(px), round(py)), max(1, round(size)), 1, -1)
+            res.append((float(light[m[0] > 0].mean()), math.sqrt(float(dents[m[1] > 0].mean()))))
         return res
 
 
 # ------------------------------------------------------------------ driver
 POOR = 3.0          # a pile is replaced if it's at least this many levels from the clip: where lines draw a stroke well, they stay
-TRIAL = 25, 2.2     # iterations of a first try, and WORSE for it
-WORSE = 1.5         # and if the new stroke is at most this many times as far. It may be further, as it can't follow every bump
+WORSE = 1.5, 1.3    # and if the new stroke is at most this many times as far, and as dented. It may be further, as it can't follow every bump
+TRIAL = 20, 1.5     # iterations of a short fit that shows which strokes don't work at all, and how much more it allows
 
 
 def tidy_one(job):
@@ -397,33 +410,31 @@ def tidy_one(job):
     look = {**T.load_look(src), **info.get("look", {})}
     n = info["n_detail"]
     f = Tidy(bgr, strands, n, haze, tint, look, noise)
-    pile, skip = [], []
+    pile, use = [], []
     if f.strokes:
         old = R.Relight(bgr, strands, n, haze, tint, look)
         with torch.no_grad():
             pile = f.errors(old.render(old.params(), 1))
-        skip = [i for i, e in enumerate(pile) if e < POOR]
-    n_all = len(pile)
-    iters, worse = TRIAL if len(skip) < n_all else (ITERS, WORSE)      # a short fit shows which strokes don't work at all
+        use = [0 if light >= POOR else None for light, _ in pile]
+    trial = any(k is not None for k in use)
     while True:                                  # until no new stroke is too far from the clip
-        if skip or iters == ITERS:
-            f = Tidy(bgr, strands, n, haze, tint, look, noise, skip)
-        loss = f.refine(iters)
-        if len(skip) == n_all:
-            break
+        f = Tidy(bgr, strands, n, haze, tint, look, noise, use)
+        loss = f.refine(TRIAL[0] if trial else ITERS)
         with torch.no_grad():
-            new = f.errors(f.render(f.params(), 1))
-        left = [i for i in range(n_all) if i not in skip]
-        bad = [i for i, e in zip(left, new) if e > worse * pile[i]]
-        if not bad and iters == ITERS:
+            new = iter(f.errors(f.render(f.params(), 1)))
+        ok = True
+        for i, k in enumerate(use):
+            if k is not None and any(a > w * (TRIAL[1] if trial else 1) * b for a, b, w in zip(next(new), pile[i], WORSE)):
+                use[i] = k + 1 if k + 1 < len(SHARES) else None
+                ok = False
+        if ok and not trial:
             break
-        skip = skip + bad
-        iters, worse = ITERS, WORSE
+        trial = not ok and trial and any(k is not None for k in use)
     f.drop_unseen()
     lines, haze, _ = f.result()
     n = len(lines) - f.n_lines
     T.save_trace(T.frame_path(c, out), lines, haze, {**info, "n_strands": len(lines), "n_wisps": n, "n_detail": n, "n_bundles": f.n_bundles}, tint)
-    return f"c{c:04d}: {f.start} lines, {f.n_bundles} in {n_all - len(skip)} of {n_all} thick strokes {[(round(float(x.mean())), round(float(y.mean()))) for x, y, _ in f.strokes]}, {n} fine ones (were {info['n_detail']}, {f.kept:.0%} of their length kept), loss {loss:.4f}, {time.time() - t0:.0f}s"
+    return f"c{c:04d}: {f.start} lines, {f.n_bundles} in {len(f.strokes)} of {len(use)} thick strokes {[(round(float(x.mean())), round(float(y.mean()))) for x, y, _ in f.strokes]}, {n} fine ones (were {info['n_detail']}, {f.kept:.0%} of their length kept), loss {loss:.4f}, {time.time() - t0:.0f}s"
 
 
 def main():
