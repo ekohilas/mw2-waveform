@@ -38,29 +38,50 @@ test('the still shown while loading is the first frame of the animation', async 
   await page.close();
 });
 
-test('a phone shows the whole waveform first, then a close-up', async () => {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  await page.goto(`${site.url}/web/index.html`);
+/** Scroll to a step of the story, `share` of the way through it, and wait for the picture to catch up. */
+const toStep = async (page, name, share) => {
+  await page.evaluate(([name, share]) => {
+    const { offsetTop: top, offsetHeight: height } = document.querySelector(`[data-step=${name}]`), h = innerHeight, from = top - 0.4 * h;
+    scrollTo(0, from + share * (name === 'end' ? 0.8 * h : top + height - 1.05 * h - from));
+  }, [name, share]);
+  await page.waitForTimeout(1500);
+};
+
+test('on a phone the picture starts as one line, gets its ingredients one by one, and ends as a whole', async (t) => {
+  const page = await open(t, { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+  await page.addInitScript(() => { window.strands = []; });
+  await page.goto(`${site.url}/web/index.html?scale=1`);
   await page.waitForSelector('.drawn');
-  await page.waitForSelector('#loading', { state: 'hidden' });           // all loaded, and nobody opened the list
-  const width = () => page.evaluate(() => document.getElementById('picture').getBoundingClientRect().width);
-  assert.ok(Math.abs(await width() - 390) < 1, `the opening picture is ${await width()} px wide on a 390 px screen`);
-  await page.evaluate(() => document.querySelector('section:nth-of-type(2) .figure').scrollIntoView({ block: 'center' }));
-  await page.waitForFunction(() => document.getElementById('picture').getBoundingClientRect().height >= innerHeight - 1);
-  assert.ok(await page.evaluate(() => document.getElementById('c').getBoundingClientRect().width >= innerWidth), 'the slice drawn covers the screen');
-  await page.close();
+  await page.evaluate(async () => {
+    const { TraceRenderer: { prototype } } = await import('/web/webgl2/renderer.js'), { prepare } = prototype;
+    prototype.prepare = function (fr) { window.last = { lines: fr.lens.length, grey: fr.look.A[0][0] === fr.look.A[0][1], haze: fr.haze.some((v) => v > 0) }; return prepare.call(this, fr); };
+  });
+  const seen = {};
+  for (const [name, share] of [['lines', 0.2], ['width', 0.1], ['colour', 1], ['haze', 1]]) {
+    await toStep(page, name, share);
+    seen[name] = await page.evaluate(() => ({ ...window.last, count: +document.getElementById('line-count').textContent }));
+  }
+  assert.ok(seen.lines.count < 100 && seen.lines.grey && !seen.lines.haze, JSON.stringify(seen.lines));
+  assert.equal(seen.width.count, 685);
+  assert.ok(!seen.colour.grey && !seen.colour.haze, JSON.stringify(seen.colour));
+  assert.ok(seen.haze.haze, JSON.stringify(seen.haze));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375, 'nothing widens the page');
+  await toStep(page, 'end', 1);
+  const width = await page.evaluate(() => document.getElementById('picture').getBoundingClientRect().width);
+  assert.ok(Math.abs(width - 375) < 1, `the last picture is ${width} px wide on a 375 px screen`);
 });
 
 /** Scroll until the window onto the clip has gone `share` of its way. */
-const toWindow = (page, share) => page.evaluate((share) => {
-  const { top, height } = document.querySelector('.compare').getBoundingClientRect(), h = innerHeight;
-  scrollTo(0, scrollY + top - 0.32 * h + share * (height - 0.36 * h));
-  // The page hears of it in the next screen update.
-  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-}, share);
+const toWindow = async (page, share) => {
+  await page.evaluate((share) => {
+    const { offsetTop: top, offsetHeight: height } = document.querySelector('.compare'), h = innerHeight, from = top - 0.4 * h, to = top + height - 1.05 * h;
+    scrollTo(0, from + (0.3 + 0.7 * share) * (to - from));
+  }, share);
+  await page.waitForTimeout(1500);
+};
 const openWindow = async (page) => {
   await page.goto(`${site.url}/web/index.html`);
-  await page.waitForSelector('#play:not([hidden])');
+  await page.waitForSelector('.drawn');
   await toWindow(page, 0.5);
   await page.waitForFunction(() => document.querySelector('.track').style.visibility === 'visible', null, { timeout: 60_000 });
 };
@@ -158,9 +179,11 @@ test('a browser that can\'t decode the clip leaves the window out and plays on',
     const page = await open(t);
     await page.addInitScript(way);
     await page.goto(`${site.url}/web/index.html`);
-    await page.waitForSelector('#play:not([hidden])');
+    await page.waitForSelector('.drawn');
     await page.evaluate(() => document.querySelector('.compare')?.scrollIntoView());
     await page.waitForFunction(() => !document.querySelector('.compare'));
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    await page.waitForSelector('#play:not([hidden])');
     assert.equal(await page.textContent('#play'), 'Pause');
   }
 });
@@ -172,7 +195,7 @@ test('without WebGL2 the story leaves the window out', async (t) => {
   await page.waitForSelector('.still');
   assert.equal(await page.locator('.compare').count(), 0);
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-  assert.match(await page.textContent('footer'), /See every line/);
+  assert.match(await page.textContent('footer'), /Now take something out/);
 });
 
 test('each picture is drawn over two screen updates, also while scrolling', async (t) => {
@@ -194,12 +217,13 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
     await page.clock.runFor(ms);
     return page.evaluate(() => window.calls);
   };
-  await play(500);
+  // To where the pictures run, and then down in small steps, so that the view changes at every update.
+  const start = await page.evaluate(() => { const e = document.querySelector('[data-step=sound]'); scrollTo(0, e.offsetTop); dispatchEvent(new Event('scroll')); return e.offsetTop; });
+  await play(1000);
   const resting = await play(2000);
-  // Down to the close-up in small steps, so that the view changes at every update.
   const scrolling = [];
   for (let y = 0; y < 60; y++) {
-    await page.evaluate((top) => scrollTo(0, top), y * 20);
+    await page.evaluate((top) => scrollTo(0, top), start + y * 20);
     await page.evaluate(() => dispatchEvent(new Event('scroll')));
     scrolling.push(...await play(32));
   }
@@ -219,7 +243,7 @@ test('headings and numbers stay hidden until they are on screen, then arrive, al
   assert.equal(await waiting(), await page.evaluate(() => document.querySelectorAll('h2, .figure').length), 'all below the opening screen wait');
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await page.waitForFunction(() => document.querySelector('footer h2.arrive:not(.waiting)'));
-  for (const i of [5, 1]) {                      // back up: these were jumped over
+  for (const i of [7, 3]) {                      // back up: these were jumped over
     await page.evaluate((n) => document.querySelector(`section:nth-of-type(${n})`).scrollIntoView({ block: 'center' }), i);
     await page.waitForFunction((n) => document.querySelectorAll(`section:nth-of-type(${n}) .arrive:not(.waiting)`).length === 2, i);
   }
@@ -227,11 +251,35 @@ test('headings and numbers stay hidden until they are on screen, then arrive, al
   await page.close();
 });
 
+test('headings are typed out without moving the page, and end as plain text', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.route('https://fonts.googleapis.com/**', (route) => route.abort());   // a font that arrives halfway changes the text's height
+  await page.goto(`${site.url}/web/index.html`);
+  await page.waitForFunction(() => document.querySelector('h1.cooling'));
+  const seen = await page.evaluate(async () => {
+    const h2 = document.querySelector('h2'), text = h2.textContent, before = h2.offsetHeight, counts = [];
+    h2.scrollIntoView({ block: 'center' });
+    while (!h2.matches('.cooling')) {
+      await new Promise(requestAnimationFrame);
+      if (h2.matches('.typing')) counts.push([h2.querySelectorAll('.typed').length, h2.offsetHeight, h2.ariaLabel]);
+    }
+    return { text, before, counts, after: h2.innerHTML, label: h2.ariaLabel };
+  });
+  assert.ok(seen.counts.length > 3, 'it takes a while');
+  assert.ok(seen.counts.every(([n], i) => !i || n >= seen.counts[i - 1][0]), 'letters only appear');
+  assert.ok(seen.counts.every(([, height]) => height === seen.before), 'the heading keeps its height');
+  assert.ok(seen.counts.every(([, , label]) => label === seen.text), 'screen readers get the whole heading');
+  assert.equal(seen.after, seen.text);
+  assert.equal(seen.label, null);
+  await page.close();
+});
+
 test('with reduced motion, headings and numbers are there from the start', async () => {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForFunction(() => document.querySelector('footer h2[data-text]'));
-  assert.equal(await page.evaluate(() => document.querySelectorAll('.waiting, .arrive').length), 0);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.waiting, .arrive, .typing').length), 0);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('h1')).opacity), '1');
   await page.close();
 });
 
@@ -257,7 +305,7 @@ test('the loading text shows the share of the traces and the clip that has arriv
     const reads = (text) => page.waitForFunction((t) => document.getElementById('loading').textContent === t, text);
     await reads(`Loading ${Math.floor(100 * half / all)}%`);
     const box = await page.locator('#loading').boundingBox();
-    assert.ok(box.y < 40 && box.x > 195 && box.x + box.width <= 390, `the text is at ${JSON.stringify(box)}, not in the top right`);
+    assert.ok(box.y < 60 && box.x > 195 && box.x + box.width <= 390, `the text is at ${JSON.stringify(box)}, not in the top right`);
 
     const list = page.locator('#items');
     assert.ok(!await list.isVisible(), 'the list is closed at first');

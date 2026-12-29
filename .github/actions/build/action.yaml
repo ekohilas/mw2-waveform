@@ -28,8 +28,20 @@ runs:
         DESTINATION: ${{ inputs.build_destination_path }}
       run: |
         mkdir -p "$DESTINATION/data"
-        mkdir -p "$DESTINATION/reference"
-        cp web/index.html web/story.js web/ingredients.js web/stages.js web/footage.js web/loading.js web/poster.jpg web/mesh.webp web/original.mp4 "$DESTINATION/"
+        cp web/index.html web/*.js web/poster.jpg web/mesh.webp web/original.mp4 "$DESTINATION/"
         cp -r web/webgl2 web/story "$DESTINATION/"
         cp web/data/traces.bin web/data/hero.bin "$DESTINATION/data/"
+        mkdir -p "$DESTINATION/reference"
         cp reference/teaser-waveform-audio.mp4 "$DESTINATION/reference/"
+
+    - name: check that every file the story page names is in the build
+      shell: bash
+      env:
+        DESTINATION: ${{ inputs.build_destination_path }}
+      run: |
+        cd "$DESTINATION"
+        missing=0
+        for file in $(grep -oP '<(link|script|img|video|source)\b[^>]*?\b(href|src|poster)="\K[^"#?]+' index.html | grep -vE '^(https?|data):'); do
+          [ -e "$file" ] || { echo "::error::index.html names $file, which is not in the build"; missing=1; }
+        done
+        exit $missing

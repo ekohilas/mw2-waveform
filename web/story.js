@@ -363,13 +363,13 @@ function tick(now) {
   movePlayhead();
   if (++ticks > 0) spent += dt;
   if (spent > SAMPLE_MS && ticks >= 5) { adjust(spent / ticks); restartTiming(); }
-  draw();
   if (playing || eased !== scrollY || (intro < 1 && hero && renderer)) requestAnimationFrame(tick);
   else {
     running = false;
-    // Standing still, there is time for the full size.
-    if (shown && wanted(contentIndex(frame), true).scale !== shown.scale) rest = setTimeout(() => { if (!running) draw(true); }, 250);
   }
+  draw();
+  // Standing still, there is time for the full size.
+  if (!running && shown && wanted(contentIndex(frame), true).scale !== shown.scale) rest = setTimeout(() => { if (!running) draw(true); }, 250);
 }
 addEventListener('scroll', wake, { passive: true });
 addEventListener('resize', () => { measure(); wake(); });
