@@ -410,9 +410,9 @@ async function start() {
     if (!ready || ready.c !== p.c || !covers(ready)) prepare(p);
     present();
   }
-  /** The output frame at which the next picture is due. */
+  /** The output frame at which the next picture is due. The last picture lasts one frame, the first one three. */
   function upcoming() {
-    const next = frame + direction * 2;
+    const next = contentIndex(frame) + direction * 2;
     return next > LAST ? 0 : Math.max(0, next);
   }
   const restartTiming = () => { ticks = -WARM_UP; spent = 0; };
