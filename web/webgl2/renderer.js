@@ -522,6 +522,8 @@ export class TraceRenderer {
     const look = fr.look;
     const T = this.targets;
     const t0 = performance.now();
+    // fr.pan (whole trace px) moves the part that is drawn sideways, when it is only a part.
+    this.x0 = ((TW - this.width) / 2 + (fr.pan || 0)) * s;
 
     // ---- CPU: strand samples + kernel taps
     const sg = buildSegments(fr, s);
