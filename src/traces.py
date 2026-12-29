@@ -21,6 +21,8 @@ Frame model (all lengths in 960x540 "trace" px; render scale s = 2 at 1080p):
   exposure E_c = sum_k A_kc * G(sigma_k) * sum_l G(soft_l) * core_l
   (the 3-Gaussian line kernel of docs/analysis.md, peak-normalised so a
   horizontal line of b = 1 gets E_peak = sum_k A_kc), computed with FFTs.
+  A faint sharp stroke has less glow than a bright one: on layer 0, the components
+  k > 0 count for the share b / (b + glow_b) only.
 * plus a low-res haze layer (bicubic-upsampled grid, own RGB tint) for
   smudges/blobs/ghost sheets, added to E.
 * output = 255 * (1 - exp(-E^contrast) - offset), clipped.
@@ -65,6 +67,7 @@ DEFAULT_LOOK = {
     "offset": 2.0 / 255.0,
     "haze_rgb": [0.3, 1.0, 0.12],
     "haze_step": 8,               # haze grid cell (trace px)
+    "glow_b": 0.0,                # brightness of a sharp stroke that has half of the glow (components 1 and 2); 0: all have all of it
     "contrast": 1.0,              # exponent on the exposure; above 1, strokes get harder edges
 }
 
@@ -72,7 +75,8 @@ DEFAULT_LOOK = {
 def look_tensors(look: dict, device) -> dict:
     t = lambda v: torch.tensor(v, dtype=torch.float32, device=device)
     return {"sigma": t(look["sigma"]), "A": t(look["A"]), "soft_sigma": t(look["soft_sigma"]),
-            "offset": t(look["offset"]), "contrast": t(look.get("contrast", 1.0)), "haze_rgb": t(look["haze_rgb"])}
+            "offset": t(look["offset"]), "contrast": t(look.get("contrast", 1.0)), "haze_rgb": t(look["haze_rgb"]),
+            "glow_b": t(look.get("glow_b", 0.0))}
 
 
 TINT_CELL = 4                     # trace px per cell of the tint grid
@@ -112,9 +116,15 @@ def pchip_slopes(x, y, first, last):
     return d
 
 
-def sample_strands(X, Y, B, U, first, last, scale: float, step: float = 0.5):
+def glow_share(b, glow_b):
+    """How much of the glow a sharp stroke of brightness b has, 0..1."""
+    return b / (b + glow_b).clamp(min=1e-9)
+
+
+def sample_strands(X, Y, B, U, first, last, scale: float, step: float = 0.5, glow_b=None):
     """Arc-length samples of all strands. Returns (px, py, [m_0, m_1, m_2]) in
-    trace px / trace-length mass units, one mass per width layer."""
+    trace px / trace-length mass units, one mass per width layer. With glow_b,
+    a fourth mass: the part of m_0 that glows."""
     d = pchip_slopes(X, Y, first, last)
     seg = torch.nonzero(~last[:-1]).squeeze(1)
     x0, x1 = X[seg], X[seg + 1]
@@ -153,7 +163,8 @@ def sample_strands(X, Y, B, U, first, last, scale: float, step: float = 0.5):
     m = bs * ds * valid
     w0 = (1 - us).clamp(min=0)
     w2 = (us - 1).clamp(min=0)
-    return px, py, [m * w0, m * (1 - w0 - w2), m * w2]
+    ms = [m * w0, m * (1 - w0 - w2), m * w2]
+    return px, py, ms if glow_b is None else ms + [ms[0] * glow_share(bs, glow_b)]
 
 
 def splat(px, py, m, Hs, Ws):
@@ -233,17 +244,22 @@ def exposure(cv: Canvas, strands: dict, look: dict, haze=None, tint=None):
     Hp, Wp = cv.Hp, cv.Wp
     E = torch.zeros(3, cv.H, cv.W, device=cv.device)
     if strands is not None and strands["X"].numel() > 1:
+        glow_b = look.get("glow_b")
+        if glow_b is not None and not glow_b > 0:
+            glow_b = None
         px, py, ms = sample_strands(strands["X"], strands["Y"], strands["B"], strands["U"],
-                                    strands["first"], strands["last"], cv.s)
+                                    strands["first"], strands["last"], cv.s, glow_b=glow_b)
         rx, ry = cv.to_px(px, py)
-        Fl = torch.fft.rfft2(splat(rx, ry, ms[0], Hp, Wp))
+        sharp = torch.fft.rfft2(splat(rx, ry, ms[0], Hp, Wp))
+        glowing = sharp if glow_b is None else torch.fft.rfft2(splat(rx, ry, ms[3], Hp, Wp))
+        Fl = 0
         for l in (1, 2):
             Fl = Fl + torch.fft.rfft2(splat(rx, ry, ms[l], Hp, Wp)) * cv.blur_hat(look["soft_sigma"][l - 1])
         gh = [cv.gauss_hat(look["sigma"][k]) for k in range(look["sigma"].shape[0])]
         chans = []
         for c in range(3):
-            K = sum(look["A"][k, c] * gh[k] for k in range(len(gh)))
-            chans.append(torch.fft.irfft2(Fl * K, s=(Hp, Wp)))
+            K = [look["A"][k, c] * gh[k] for k in range(len(gh))]
+            chans.append(torch.fft.irfft2((Fl + sharp) * K[0] + (Fl + glowing) * sum(K[1:]), s=(Hp, Wp)))
         E = cv.crop(torch.stack(chans))
     if tint is not None:
         E = E * tint_gain(tint, (cv.H, cv.W))

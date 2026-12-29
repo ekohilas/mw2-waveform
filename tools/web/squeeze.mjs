@@ -3,7 +3,7 @@
 //
 //   node tools/web/squeeze.mjs IN OUT
 import fs from 'node:fs';
-import { CONTEXTS, Reader, Writer, code, model } from '../../web/webgl2/codec.js';
+import { CONTEXTS, Reader, TINT_MOST, Writer, code, model } from '../../web/webgl2/codec.js';
 
 // How far off a pixel may be because of rounding, at the worst place next to a single line, in levels of 255.
 const POSITION = 1.5, LIGHT = 1, WIDTH = 1.5;
@@ -17,7 +17,8 @@ const file = fs.readFileSync(input), start = 12 + file.readUInt32LE(8), meta = J
 
 // ---- what rounding does to the picture
 const level = (e) => 255 * (1 - Math.exp(-(Math.max(e, 1e-6) ** meta.look.contrast)));
-/** Green light r px from a line, on a little haze. Its width mixes three softer copies of each part of the line. */
+/** Green light r px from a line, on a little haze. Its width mixes three softer copies of each part of the line.
+ *  A faint line glows less than this (glow_b). Counting that saves 70 kB, but moves almost every drawing a little away from the clip. */
 function light(b, u, r) {
   const share = [Math.max(1 - u, 0), 0, Math.max(u - 1, 0)];
   share[1] = 1 - share[0] - share[2];
@@ -52,6 +53,7 @@ const out = { version: 3, dtype: 'coded', q_off, q_scale, b_scale, haze_scale, t
   fine_u: ends((b) => Math.max(...[0, 0.25, 0.5, 0.75, 1, 1.5].map((u) => slope(b, u, 0, 0.02))), U, WIDTH) };
 
 // ---- drawings
+const GROUP = [0, 2, 1, 3];                              // of each kind, in their order in the file
 function drawing(fr, at) {
   const S = fr.n_strands, table = new Uint16Array(file.buffer.slice(file.byteOffset + at, file.byteOffset + at + 8 * S));
   const [lens, n, m, skip] = [0, 1, 2, 3].map((k) => table.slice(k * S, (k + 1) * S)), N = n.reduce((a, v) => a + v, 0);
@@ -61,18 +63,17 @@ function drawing(fr, at) {
     at += size;
     return new Type(file.buffer.slice(file.byteOffset + at - size, file.byteOffset + at));
   };
-  const x = take(Uint16Array, N), y = take(Uint16Array, N), b = take(Uint16Array, N), u = take(Uint8Array, N), hz = take(Uint16Array, 3 * h * w), planes = take(Int8Array, 2 * tint[0] * tint[1]);
+  const x = take(Int32Array, N), y = take(Uint16Array, N), b = take(Uint16Array, N), u = take(Uint8Array, N), hz = take(Uint16Array, 3 * h * w), planes = take(Int8Array, 2 * tint[0] * tint[1]);
+  if (planes.some((v) => Math.abs(v) > TINT_MOST)) throw new Error(`drawing ${fr.c}: a tint of more than ${TINT_MOST} steps`);
   const pairs = new Int8Array(planes.length), half = planes.length / 2;
   for (let i = 0; i < half; i++) { pairs[2 * i] = planes[i]; pairs[2 * i + 1] = planes[half + i]; }
   // strands from left to right, the lines before the wisps: the order doesn't matter to the sum of their light
   const kind = new Uint8Array(S), first = [];
   for (let k = 0, i = 0; k < S; i += n[k++]) {
-    let sum = 0;
     first.push(i);
-    for (let j = i + 1; j < i + n[k]; j++) sum += Math.hypot(x[j] - x[j - 1], y[j] - y[j - 1]);
-    kind[k] = n[k] === lens[k] ? 2 : sum / (n[k] - 1) > 9 * PX ? 1 : 0;
+    kind[k] = k >= S - fr.fine ? n[k] === 4 ? 3 : 1 : n[k] === lens[k] ? 2 : 0;
   }
-  const order = [...kind.keys()].sort((p, q) => kind[p] - kind[q] || x[first[p]] - x[first[q]]);
+  const order = [...kind.keys()].sort((p, q) => GROUP[kind[p]] - GROUP[kind[q]] || x[first[p]] - x[first[q]]);
   const sorted = (a) => a.constructor.from(order, (k) => a[k]);
   const joined = (a) => { const r = new a.constructor(N); let i = 0; for (const k of order) { r.set(a.subarray(first[k], first[k] + n[k]), i); i += n[k]; } return r; };
   return { kind: sorted(kind), n: sorted(n), lens: sorted(lens), m: sorted(m), skip: sorted(skip), x: joined(x), y: joined(y), b: joined(b), u: joined(u), haze: hz, tint: pairs };
