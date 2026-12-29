@@ -28,6 +28,18 @@ runs:
         DESTINATION: ${{ inputs.build_destination_path }}
       run: |
         mkdir -p "$DESTINATION/data"
-        cp web/index.html web/stages.js web/footage.js web/loading.js web/poster.jpg web/mesh.webp web/original.mp4 "$DESTINATION/"
+        cp web/index.html web/*.js web/poster.jpg web/squeezed.webp web/original.mp4 "$DESTINATION/"
         cp -r web/webgl2 "$DESTINATION/"
-        cp web/data/traces.bin "$DESTINATION/data/"
+        cp web/data/traces.bin web/data/stages.bin "$DESTINATION/data/"
+
+    - name: check that every file the story page names is in the build
+      shell: bash
+      env:
+        DESTINATION: ${{ inputs.build_destination_path }}
+      run: |
+        cd "$DESTINATION"
+        missing=0
+        for file in $(grep -oP '<(link|script|img|video|source)\b[^>]*?\b(href|src|poster)="\K[^"#?]+' index.html | grep -vE '^(https?|data):'); do
+          [ -e "$file" ] || { echo "::error::index.html names $file, which is not in the build"; missing=1; }
+        done
+        exit $missing

@@ -29,7 +29,7 @@ slice on screen is drawn (`setScale(s, width)`), which leaves room for 4K:
 1440×2160 instead of 3840×2160. While the traces load, and without WebGL2, the page
 shows `web/poster.jpg`, the first frame. `npm run still` writes it again; do that
 when the traces or the renderer change. In one section, a tall window
-onto the original clip moves across the screen as the reader scrolls. The clip lies
+onto the original clip, half as wide as the screen, moves across as the reader scrolls. The clip lies
 exactly over the drawing. `web/footage.js` decodes it picture by picture with
 WebCodecs, as the drawing asks for them, so the two are always in step and keep
 running where a phone doesn't let a `<video>` start by itself. Browsers without
@@ -37,7 +37,10 @@ WebCodecs leave the window out. The page downloads the clip after the traces.
 `npm run clip` makes `web/original.mp4` from the clip in `reference/`.
 The headings and big numbers are lit like
 the logo and the date at the end of the trailer. The numbers' mesh of lines,
-`web/mesh.webp`, is drawn by `npm run mesh`, not cut from the footage. `web/stages.js` changes the
+`web/mesh.webp`, is drawn by `npm run mesh`, not cut from the footage.
+`web/headings.js` makes them arrive as they scroll into view: headings are typed out
+like the text that opens a mission in the game, 30 ms a letter, and numbers flash
+white like the trailer's date. `web/stages.js` changes the
 decoded frame to show a stage of the re-creation (bare strands, light);
 the `data-` attributes on the page's sections say which stage each one shows. It
 also drops the strand parts that are off screen or black: a phone held upright

@@ -78,6 +78,7 @@ test('the window onto the original clip moves from left to right, over the same 
         return { left: box('.pane').left, right: box('.pane').right, apart: Math.max(...['left', 'top', 'width', 'height'].map((k) => Math.abs(a[k] - b[k]))) };
       });
       assert.ok(apart < 1, `at ${share} the clip is ${apart} px off the drawing`);
+      assert.ok(Math.abs(right - left - viewport.width / 2) < 1, `the window is ${right - left} px wide on a ${viewport.width} px screen`);
       assert.ok(left > last, `at ${share} the window is at ${left} px, after ${last} px`);
       if (share === 0.02) assert.ok(right < 0, 'it comes in from outside the screen');
       if (share === 0.98) assert.ok(left > viewport.width, 'it leaves the screen');
@@ -178,7 +179,7 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
   const page = await open(t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await page.clock.install({ time: 0 });
   await page.goto(`${site.url}/web/index.html`);
-  await page.waitForFunction(() => !document.getElementById('play').hidden);
+  await page.waitForSelector('#loading', { state: 'hidden' });           // all unpacked: until then it may have to wait for pictures
   await page.clock.pauseAt(600_000);             // or real time would pass as well, more of it on a busy machine
   // Only note what the page asks for, and when. The clock ticks every 16 ms.
   await page.evaluate(async () => {
@@ -226,11 +227,35 @@ test('headings and numbers stay hidden until they are on screen, then arrive, al
   await page.close();
 });
 
+test('headings are typed out without moving the page, and end as plain text', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.route('https://fonts.googleapis.com/**', (route) => route.abort());   // a font that arrives halfway changes the text's height
+  await page.goto(`${site.url}/web/index.html`);
+  await page.waitForFunction(() => document.querySelector('h1.cooling'));
+  const seen = await page.evaluate(async () => {
+    const h2 = document.querySelector('h2'), text = h2.textContent, before = h2.offsetHeight, counts = [];
+    h2.scrollIntoView({ block: 'center' });
+    while (!h2.matches('.cooling')) {
+      await new Promise(requestAnimationFrame);
+      if (h2.matches('.typing')) counts.push([h2.querySelectorAll('.typed').length, h2.offsetHeight, h2.ariaLabel]);
+    }
+    return { text, before, counts, after: h2.innerHTML, label: h2.ariaLabel };
+  });
+  assert.ok(seen.counts.length > 3, 'it takes a while');
+  assert.ok(seen.counts.every(([n], i) => !i || n >= seen.counts[i - 1][0]), 'letters only appear');
+  assert.ok(seen.counts.every(([, height]) => height === seen.before), 'the heading keeps its height');
+  assert.ok(seen.counts.every(([, , label]) => label === seen.text), 'screen readers get the whole heading');
+  assert.equal(seen.after, seen.text);
+  assert.equal(seen.label, null);
+  await page.close();
+});
+
 test('with reduced motion, headings and numbers are there from the start', async () => {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForFunction(() => document.querySelector('footer h2[data-text]'));
-  assert.equal(await page.evaluate(() => document.querySelectorAll('.waiting, .arrive').length), 0);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.waiting, .arrive, .typing').length), 0);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('h1')).opacity), '1');
   await page.close();
 });
 
