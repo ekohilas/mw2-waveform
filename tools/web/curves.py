@@ -19,7 +19,7 @@ TOL = 1e-3            # largest miss for a strand to count as the spline, px (an
 ROUNDING = 1.5e-4   # a miss this small comes from the traces' float32
 RATIO = 2.77          # vertices per control point, roughly: where to start looking
 HAZE_GRID = (23, 40)  # HAZE_CELL = 24 px in smooth.py
-HAZE_TOL = 2e-6
+HAZE_TOL = 5e-5       # a fifth of a step of the pack
 
 
 def basis(n, m, rows):
