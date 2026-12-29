@@ -46,12 +46,12 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   .drawn #picture canvas { visibility: visible; }
   .drawn #picture img { display: none; }
   main { position: relative; overflow-x: clip; }   /* or the light on the headings widens the page on a phone */
-  /* A tall window onto the original clip. While its part of the page passes, the
-     script moves it across the screen, and the clip in it the other way, so that
-     the clip stays exactly over the waveform. */
+  /* A tall window onto the original clip, half as wide as the screen. While its part
+     of the page passes, the script moves it across the screen, and the clip in it the
+     other way, so that the clip stays exactly over the waveform. */
   .compare { height: 240vh; }
   .track { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; overflow: hidden; pointer-events: none; visibility: hidden; }
-  .pane { position: absolute; top: 0; left: 0; height: 100%; width: clamp(180px, 40vw, 720px); }
+  .pane { position: absolute; top: 0; left: 0; height: 100%; width: 50%; }
   .pane .hole { position: absolute; inset: 0; overflow: hidden; background: #000; }
   .pane .screen { position: absolute; top: 0; left: 0; height: 100%; }
   .pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
