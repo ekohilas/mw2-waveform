@@ -23,6 +23,7 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 <link rel="modulepreload" href="footage.js">
 <link rel="modulepreload" href="loading.js">
 <link rel="modulepreload" href="ghost.js">
+<script type="module" src="headings.js"></script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Science Gothic is a free revival of Bank Gothic, the typeface of the Modern Warfare 2 logo. Sofia Sans Semi Condensed stands in for ITC Conduit, the one in its menus.
      The widths, weights and spacings below are fitted to MyFonts' own pictures of Bank Gothic Medium and ITC Conduit Regular.
@@ -70,27 +71,36 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   h1 { font-size: clamp(24px, 4vw, 52px); }
   h2 { font-size: clamp(22px, 2.6vw, 32px); }
   @media (min-width: 1000px) { h1 { --scan: 6px; } }
-  /* Copies of the text, which the script puts in data-text: ::before is the light behind it, ::after the flash it arrives in. */
-  [data-text]::before, [data-text]::after { content: attr(data-text); content: attr(data-text) / ""; position: absolute; inset: 0; color: transparent; pointer-events: none; }
+  /* Copies of the text, which headings.js puts in data-text: ::before is the light behind it, ::after the flash a number arrives in. */
+  [data-text]::before, .figure[data-text]::after { content: attr(data-text); content: attr(data-text) / ""; position: absolute; inset: 0; color: transparent; pointer-events: none; }
   [data-text]::before { z-index: -1; }
-  [data-text]::after { opacity: 0; }
   /* The streaks that trail off both ends of the logo: the text smeared sideways, seen through scan lines. */
   :is(h1, h2)[data-text]::before { inset: -.35em -2em; padding: .35em 2em;
     text-shadow: 0 0 .3em #6fc957, -.35em 0 .3em #5fae4a99, .35em 0 .3em #5fae4a99, -.8em 0 .35em #7f9f7566, .8em 0 .35em #7f9f7566, -1.3em 0 .4em #7f927a40, 1.3em 0 .4em #7f927a40;
     -webkit-mask: repeating-linear-gradient(#000 0 calc(var(--scan) / 2), #0000 0 var(--scan)); mask: repeating-linear-gradient(#000 0 calc(var(--scan) / 2), #0000 0 var(--scan)); }
-  :is(h1, h2)[data-text]::after { color: #fff; text-shadow: 0 0 .08em #fff, 0 0 .16em #fff, 0 0 .3em #d8ffc4, 0 0 .5em #6fe03c, 0 0 .9em #3fae1c; }
   /* Numbers: the trailer's date, filled with a mesh of lines (npm run mesh). */
   .figure { font-size: clamp(44px, 7.5vw, 88px); font-weight: 600; font-stretch: 125%; letter-spacing: .06em; margin: 28px 0 -.1em; padding-bottom: .1em;   /* room for a comma */
             width: fit-content; color: transparent; background: #84a848 url(mesh.webp) var(--mesh, 0) 0 / auto 100%; -webkit-background-clip: text; background-clip: text; }
   .figure[data-text]::before { text-shadow: 0 0 .03em #58a52c, 0 0 .08em #3d8f1c, 0 0 .18em #1f5a0d; }
-  .figure[data-text]::after { color: #fff; text-shadow: 0 0 .05em #fff, 0 0 .14em #ffffff80; }
+  .figure[data-text]::after { opacity: 0; color: #fff; text-shadow: 0 0 .05em #fff, 0 0 .14em #ffffff80; }
   section:nth-of-type(2n) .figure { --mesh: 40%; }
   section:nth-of-type(3n) .figure { --mesh: 85%; }
-  /* Headings appear overexposed and cool down. Numbers appear in solid white, which gives way to the mesh. */
   .waiting { opacity: 0; }   /* not visibility, which would hide them from screen readers too */
-  .arrive::after { animation: cool 1.5s ease-out; }
+  /* Headings are typed out in the game's pale green, the letter being typed in white, and then turn white (headings.js). */
+  .typing { color: #cfc; }
+  .typing::before, .typing b { opacity: 0; }
+  .typing b { position: relative; font-weight: inherit; }
+  .typing .typed, .typing [data-glyph] { opacity: 1; }
+  .typing [data-glyph] { color: transparent; text-shadow: none; }
+  .typing [data-glyph]::after { content: attr(data-glyph); position: absolute; left: 50%; transform: translateX(-50%); color: #fff; text-shadow: 0 0 .08em #fff, 0 0 .3em #d8ffc4, 0 0 .5em #6fe03c; }
+  .cooling { animation: cool .7s linear; }
+  .cooling::before { animation: glow .7s linear; }
+  @keyframes cool { from { color: #cfc; } }
+  @keyframes glow { from { opacity: 0; } }
+  /* Keeps the opening heading from showing before it is typed, but not for long if the script is late. */
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) { h1:not(.arrive, .passed) { animation: glow 0s 2s backwards; } }
+  /* Numbers appear in solid white, which gives way to the mesh. */
   .figure.arrive::after { animation: settle .85s linear; }
-  @keyframes cool { 0%, 20% { opacity: 1; } }
   @keyframes settle { 0%, 40% { opacity: 1; } }
   @media (forced-colors: active) { .figure { color: CanvasText; background: none; } [data-text]::before, [data-text]::after { content: none; } }
   p { margin: 16px 0 0; color: var(--game); }
