@@ -381,10 +381,12 @@ class Tidy(R.Relight):
 
 
     def errors(self, out):
-        """For each thick stroke, how far the picture `out` is from the clip: in light, and in dents and streaks inside. In levels."""
+        """For each thick stroke, how far the picture `out` is from the clip: in light, in dents and streaks inside, and
+        in light where it's furthest. In levels."""
         blur = lambda v, k: cv2.GaussianBlur(v, (0, 0), k)
         a, b = M.luma(out).numpy(), self.ref.ly.numpy()
         light = np.abs(blur(a, 1.5) - blur(b, 1.5))
+        spot = blur(light, 6)
         dents = ((blur(a, 1) - blur(a, 4)) - (blur(b, 1) - blur(b, 4))) ** 2
         res = []
         for x, y, h in self.strokes:
@@ -392,13 +394,14 @@ class Tidy(R.Relight):
             for px, py, ph in zip(x[::2], y[::2] - self.y0 * S.CLIP, h[::2]):
                 for k, size in enumerate((1.6 * ph + 2, 0.85 * ph)):
                     cv2.circle(m[k], (round(px), round(py)), max(1, round(size)), 1, -1)
-            res.append((float(light[m[0] > 0].mean()), math.sqrt(float(dents[m[1] > 0].mean()))))
+            res.append((float(light[m[0] > 0].mean()), math.sqrt(float(dents[m[1] > 0].mean())), float(spot[m[0] > 0].max())))
         return res
 
 
 # ------------------------------------------------------------------ driver
 POOR = 3.0          # a pile is replaced if it's at least this many levels from the clip: where lines draw a stroke well, they stay
 WORSE = 1.5, 1.3    # and if the new stroke is at most this many times as far, and as dented. It may be further, as it can't follow every bump
+ASTRAY = 8.0        # and if no spot of it is this many levels further: a stroke that fills the gap between two is
 TRIAL = 20, 1.5     # iterations of a short fit that shows which strokes don't work at all, and how much more it allows
 
 
@@ -415,7 +418,7 @@ def tidy_one(job):
         old = R.Relight(bgr, strands, n, haze, tint, look)
         with torch.no_grad():
             pile = f.errors(old.render(old.params(), 1))
-        use = [0 if light >= POOR else None for light, _ in pile]
+        use = [0 if light >= POOR else None for light, *_ in pile]
     trial = any(k is not None for k in use)
     while True:                                  # until no new stroke is too far from the clip
         f = Tidy(bgr, strands, n, haze, tint, look, noise, use)
@@ -424,7 +427,10 @@ def tidy_one(job):
             new = iter(f.errors(f.render(f.params(), 1)))
         ok = True
         for i, k in enumerate(use):
-            if k is not None and any(a > w * (TRIAL[1] if trial else 1) * b for a, b, w in zip(next(new), pile[i], WORSE)):
+            if k is None:
+                continue
+            now = next(new)
+            if any(a > w * (TRIAL[1] if trial else 1) * b for a, b, w in zip(now, pile[i], WORSE)) or (not trial and now[2] > pile[i][2] + ASTRAY):
                 use[i] = k + 1 if k + 1 < len(SHARES) else None
                 ok = False
         if ok and not trial:
