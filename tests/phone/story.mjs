@@ -114,3 +114,27 @@ export async function measureStory({ go, run }, url, { rest = 0, passes = 2, par
   }
   return { passes: out, ...await events(run), open: await opening(run) };
 }
+
+/** Photograph the page, scrolled by each of `places` (0 to 1), and say how large
+ *  its canvas is. Allows a few seconds for things to start. */
+export async function lookAt({ go, run, shoot }, url, places) {
+  await go(url);
+  await until(run, () => document.body.classList.contains('drawn'), 'Loading', 120);
+  const out = [];
+  for (const at of places) {
+    // In steps, as a reader would, so that what loads on approach gets to load.
+    await run((to) => {
+      const from = scrollY, end = to * (document.documentElement.scrollHeight - innerHeight);
+      let i = 0;
+      const id = setInterval(() => { scrollTo(0, from + (end - from) * ++i / 20); if (i === 20) clearInterval(id); }, 100);
+    }, at);
+    await sleep(5000);
+    const png = await shoot();
+    const state = await run(() => {
+      const c = document.querySelector('canvas');
+      return `canvas ${c.width}x${c.height}`;
+    });
+    out.push({ at, png, state });
+  }
+  return out;
+}

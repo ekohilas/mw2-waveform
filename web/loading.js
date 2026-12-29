@@ -19,6 +19,12 @@ export function updateItem(item, update) {
   changes.dispatchEvent(new Event('change'));
 }
 
+/** Take away a download that turns out not to be needed. */
+export function removeItem(item) {
+  if (items.includes(item)) items.splice(items.indexOf(item), 1);
+  changes.dispatchEvent(new Event('change'));
+}
+
 /** Whole percent of all bytes that have arrived. 100 only once every item is done. */
 export function percent() {
   if (items.every((i) => i.state === 'done')) return 100;
