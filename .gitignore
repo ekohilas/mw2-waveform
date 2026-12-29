@@ -22,3 +22,5 @@ web/data/*
 node_modules/
 tests/look/results/
 tests/phone/results/
+# Renders of the project's own earlier versions, for the story page (tools/web/make_calls.sh)
+!web/calls/*.mp4

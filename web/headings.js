@@ -51,9 +51,11 @@ const arrivals = new IntersectionObserver((entries) => {
     if (!passed && hidden && !target.matches('.figure')) type(target);
   }
 }, { rootMargin: '0px 0px -6% 0px' });
-for (const el of document.querySelectorAll('h1, h2, .figure')) {
+/** Let a heading or number wait until it is on screen, and then arrive. */
+export function watch(el) {
   el.dataset.text = el.textContent;
-  if (calm) continue;
+  if (calm) return;
   if (el.tagName !== 'H1') el.classList.add('waiting');
   arrivals.observe(el);
 }
+document.querySelectorAll('h1, h2, .figure').forEach(watch);

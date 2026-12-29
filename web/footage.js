@@ -39,7 +39,7 @@ export function readMp4(buf) {
  * Returns a function that puts a picture on the canvas. With WebGL, because an
  * iPhone 12 now and then stands still for 0.15 s when a 2D canvas is drawn on.
  */
-function painter(canvas) {
+export function painter(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
   if (!gl) throw new Error('no WebGL2 for the clip');
   const setUp = () => {
@@ -79,10 +79,11 @@ function painter(canvas) {
   };
 }
 
-/** Load the clip. onProgress gets the bytes so far, onFirst runs once, when a
+/** Load the clip. `canvas` can also be a function that puts a picture on screen,
+ *  and onPicture gets every picture shown. onProgress gets the bytes so far, onFirst runs once, when a
  *  first picture is on the canvas, and onFail when it turns out that there
  *  won't be one. */
-export async function loadFootage(url, canvas, { onProgress, onFirst, onFail }) {
+export async function loadFootage(url, canvas, { onProgress, onFirst, onFail, onPicture = () => {} }) {
   const res = await fetch(url, { priority: 'low' });
   if (!res.ok) throw new Error(`fetch ${res.url}: ${res.status}`);
   const parts = [], reader = res.body.getReader();
@@ -93,12 +94,14 @@ export async function loadFootage(url, canvas, { onProgress, onFirst, onFail }) 
   const { samples, config } = readMp4(await new Blob(parts).arrayBuffer());
   if (!(await VideoDecoder.isConfigSupported(config)).supported) throw new Error(`can't decode ${config.codec}`);
 
-  const n = samples.length, paint = painter(canvas);
+  const n = samples.length, paint = typeof canvas === 'function' ? canvas : painter(canvas);
+  const ahead = Math.min(AHEAD, n >> 1);         // or a very short clip would wait for itself
   const held = new Map(), pending = new Set();   // pictures decoded, and on their way
   let decoder = null, next = 0, wanted = -1, shown = -1, failures = 0;
 
   const draw = (d, frame) => {
     paint(frame);
+    onPicture(frame);
     shown = d;
     onFirst();
     onFirst = () => {};
@@ -121,8 +124,8 @@ export async function loadFootage(url, canvas, { onProgress, onFirst, onFail }) 
         const d = Math.round(frame.timestamp / TICK);
         if (mine !== decoder || !pending.delete(d)) { frame.close(); return; }
         const late = (wanted - d + n) % n;
-        if (late <= LATE) draw(d, frame);
-        if (late && late < n - AHEAD) frame.close();
+        if (late <= LATE || shown < 0) draw(d, frame);   // any picture is better than none
+        if (late && late < n - ahead) frame.close();
         else held.set(d, frame);
         fill();
       },
@@ -141,7 +144,7 @@ export async function loadFootage(url, canvas, { onProgress, onFirst, onFail }) 
   };
   /** Keep the decoder busy with the pictures that come next. */
   function fill() {
-    while (decoder && pending.size + held.size < AHEAD) {
+    while (decoder && pending.size + held.size < ahead) {
       const { data, key } = samples[next];
       decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: Math.round(next * TICK), data }));
       pending.add(next);
@@ -150,11 +153,19 @@ export async function loadFootage(url, canvas, { onProgress, onFirst, onFail }) 
   }
 
   return {
+    pictures: n,
+    /** Give back the decoder and its pictures, which are large. The next show() starts another. */
+    rest() {
+      const mine = decoder;
+      decoder = null;
+      forget();
+      mine?.close();
+    },
     /** Show picture d, at once if it is decoded and otherwise when it is. */
     show(d) {
       if (d === wanted && decoder) return;
       wanted = d;
-      for (const [i, frame] of held) if ((i - d + n) % n > AHEAD) { frame.close(); held.delete(i); }
+      for (const [i, frame] of held) if ((i - d + n) % n > ahead) { frame.close(); held.delete(i); }
       if (held.has(d)) draw(d, held.get(d));
       else if (!decoder || !pending.has(d)) {
         // A jump: decode from the last picture before it that stands alone.

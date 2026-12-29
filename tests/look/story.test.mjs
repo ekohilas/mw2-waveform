@@ -45,7 +45,7 @@ test('a phone shows the whole waveform first, then a close-up', async () => {
   await page.waitForSelector('#loading', { state: 'hidden' });           // all loaded, and nobody opened the list
   const width = () => page.evaluate(() => document.getElementById('picture').getBoundingClientRect().width);
   assert.ok(Math.abs(await width() - 390) < 1, `the opening picture is ${await width()} px wide on a 390 px screen`);
-  await page.evaluate(() => document.querySelector('section:nth-of-type(2) .figure').scrollIntoView({ block: 'center' }));
+  await page.evaluate(() => scrollTo(0, document.querySelector('.lines').offsetTop + innerHeight / 2));
   await page.waitForFunction(() => document.getElementById('picture').getBoundingClientRect().height >= innerHeight - 1);
   assert.ok(await page.evaluate(() => document.getElementById('c').getBoundingClientRect().width >= innerWidth), 'the slice drawn covers the screen');
   await page.close();
@@ -172,7 +172,7 @@ test('without WebGL2 the story leaves the window out', async (t) => {
   await page.waitForSelector('.still');
   assert.equal(await page.locator('.compare').count(), 0);
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-  assert.match(await page.textContent('footer'), /See every line/);
+  assert.match(await page.textContent('footer'), /The eye is never done/);
 });
 
 test('each picture is drawn over two screen updates, also while scrolling', async (t) => {
@@ -196,10 +196,11 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
   };
   await play(500);
   const resting = await play(2000);
-  // Down to the close-up in small steps, so that the view changes at every update.
+  // Down to the window onto the clip in small steps, so that the view changes at every update.
+  const from = await page.evaluate(() => document.querySelector('.compare').offsetTop - 900);
   const scrolling = [];
   for (let y = 0; y < 60; y++) {
-    await page.evaluate((top) => scrollTo(0, top), y * 20);
+    await page.evaluate((top) => scrollTo(0, top), from + y * 20);
     await page.evaluate(() => dispatchEvent(new Event('scroll')));
     scrolling.push(...await play(32));
   }
@@ -219,9 +220,9 @@ test('headings and numbers stay hidden until they are on screen, then arrive, al
   assert.equal(await waiting(), await page.evaluate(() => document.querySelectorAll('h2, .figure').length), 'all below the opening screen wait');
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await page.waitForFunction(() => document.querySelector('footer h2.arrive:not(.waiting)'));
-  for (const i of [5, 1]) {                      // back up: these were jumped over
-    await page.evaluate((n) => document.querySelector(`section:nth-of-type(${n})`).scrollIntoView({ block: 'center' }), i);
-    await page.waitForFunction((n) => document.querySelectorAll(`section:nth-of-type(${n}) .arrive:not(.waiting)`).length === 2, i);
+  for (const scene of ['.dots', '.lines']) {     // back up: these were jumped over
+    await page.evaluate((s) => scrollTo(0, document.querySelector(s).offsetTop), scene);
+    await page.waitForFunction((s) => document.querySelector(`${s} h2.arrive:not(.waiting)`), scene);
   }
   assert.equal(await page.evaluate(() => innerWidth), 390, 'the light on the headings does not widen the page');
   await page.close();
@@ -307,4 +308,44 @@ test('the loading text shows the share of the traces and the clip that has arriv
     slow.closeAllConnections();
     slow.close();
   }
+});
+
+/** Scroll `share` of the way through a tall scene. */
+const into = (page, scene, share) => page.evaluate(([s, share]) => {
+  const el = document.querySelector(s);
+  scrollTo(0, el.offsetTop + share * (el.offsetHeight - innerHeight));
+}, [scene, share]);
+
+test('a tapped call shows the pick at once, and the first one that differs decides the version at the end', async (t) => {
+  const page = await open(t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.goto(`${site.url}/web/index.html`);
+  const mine = () => page.evaluate(() => !document.querySelector('.mine').hidden);
+  assert.equal(await mine(), false, 'nothing to compare before a call is made');
+  const requests = [];
+  page.on('request', (r) => requests.push(r.url()));
+  for (const [call, side] of [['smooth', 1], ['sharp', 1], ['rich', 0]]) {
+    await into(page, `[data-call=${call}]`, 0.1);
+    await page.locator(`[data-call=${call}] .side`).nth(side).tap();
+    assert.equal(await page.locator(`[data-call=${call}] .picked`).count(), 1);
+    assert.equal(await page.locator(`[data-call=${call}] .side`).nth(side).locator('.you').count(), 1);
+  }
+  assert.equal(await mine(), true);
+  assert.match(await page.textContent('#yours p'), /agreed on 1 of 3/);
+  await page.evaluate(() => document.getElementById('yours').scrollIntoView());
+  await page.waitForFunction(() => performance.getEntriesByType('resource').some((e) => /yours-\d/.test(e.name)));
+  assert.deepEqual(requests.filter((u) => /yours-/.test(u)).map((u) => u.match(/yours-(\d)/)[1]), ['1'], 'the version before the lines got thinner');
+});
+
+test('someone who only scrolls sees every pick, and what is still open', async (t) => {
+  const page = await open(t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.goto(`${site.url}/web/index.html`);
+  for (const call of ['smooth', 'sharp', 'rich', 'dim', 'green']) {
+    await into(page, `[data-call=${call}]`, 0.2);
+    assert.equal(await page.locator(`[data-call=${call}].shown`).count(), 0, `${call} waits for a tap`);
+    await into(page, `[data-call=${call}]`, 0.7);
+    await page.waitForSelector(`[data-call=${call}].shown`);
+    assert.equal(await page.locator(`[data-call=${call}] .picked`).count(), call === 'green' ? 0 : 1);
+  }
+  assert.equal(await page.locator('.you').count(), 0);
+  assert.equal(await page.locator('.mine').isVisible(), false);
 });

@@ -32,6 +32,7 @@ npm run test:look                   # about 2 minutes
 | the story page without video decoding, and without WebGL2 | a window that stays empty |
 | the story page's headings and numbers | one that stays hidden after a jump down the page, that moves for a reader who asked for reduced motion, or a heading that shifts the page or loses letters while it is typed |
 | the story page's loading text on a stalled download | a percentage or a list of downloads that doesn't match the bytes that have arrived, a list that a tap doesn't open and close, or a text that stays once they all have |
+| the five calls on the story page (`web/calls.js`) | a tap that doesn't show the pick, a reader who only scrolls and misses one, or an ending with the wrong version |
 | playback on a fake clock | wrong speed, skipped drawings, a broken loop |
 | story page playback on a fake clock | a picture drawn in one screen update instead of over two, or drawn again for every scroll step |
 
