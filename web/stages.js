@@ -1,7 +1,7 @@
 // The stages of the re-creation that the story page shows behind its text,
 // made by changing a decoded frame before the renderer draws it.
 
-const BARE = [0.18, 0.22, 0.17];                 // pale colour of a strand before it gets light, per line kernel
+const BARE = [0.42, 0.52, 0.4];                 // pale colour of a strand before it gets light, per line kernel
 const SOFT_SIGMA = 0.6;                          // blur of the 720p stage, in 960x540 px
 const BLACK = 0.0015;                              // strand brightness too low to show
 
@@ -32,6 +32,14 @@ export function stageFrame(fr, { glow = 1, soft = 0 }) {
   }
   const look = { ...fr.look, A: fr.look.A.map((rgb) => rgb.map((v, c) => mix(BARE[c], v, lit))) };
   return { ...fr, b, u, look, tintSteps: fr.tintSteps / lit, haze: hazeGain === 1 ? fr.haze : fr.haze.map((h) => h * hazeGain) };
+}
+
+/** A copy of `fr` with only its first strands: this share of them, and at least one. */
+export function firstLines(fr, share) {
+  if (share >= 1) return fr;
+  const lens = fr.lens.subarray(0, Math.max(1, Math.round(fr.lens.length * share)));
+  const n = lens.reduce((a, b) => a + b, 0), cut = (v) => v.subarray(0, n);
+  return { ...fr, lens, x: cut(fr.x), y: cut(fr.y), b: cut(fr.b), u: cut(fr.u) };
 }
 
 /**
