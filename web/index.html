@@ -108,7 +108,7 @@
   footer.beat { min-height: 150vh; padding-bottom: 92px; }
   footer small { display: block; margin-top: 22px; max-width: 640px; font-size: 15px; color: var(--game-dim); }
   /* How like the clip each attempt is, as a line that dips and climbs. */
-  #meter { position: fixed; z-index: 1; left: var(--gutter); top: 18px; opacity: 0; transition: opacity .4s; font: 500 15px/1.2 var(--text); color: var(--game-dim); pointer-events: none; }
+  #meter { position: fixed; z-index: 1; left: calc(var(--gutter) - 10px); top: 10px; padding: 8px 14px 4px 10px; background: #0009; opacity: 0; transition: opacity .4s; font: 500 15px/1.2 var(--text); color: var(--game-dim); pointer-events: none; }
   #meter.on { opacity: 1; }
   #meter b { display: block; font-size: 23px; font-weight: 500; color: #fff; font-variant-numeric: tabular-nums; }
   #meter svg { display: block; width: 132px; height: 46px; overflow: visible; margin-top: 4px; }
@@ -139,19 +139,19 @@
 <main>
   <header class="beat" data-from="clip" data-look="480 227 960 540" data-tall="480 270 960 540">
     <h1>From blurry to 4K</h1>
-    <p>Nine seconds of light from a 2009 game trailer. The only copy to work from is small and squeezed. Scroll to restore it.</p>
+    <p>Nine seconds of light from a 2009 game trailer. Like many things we love, all we have is a small, blurry copy. Scroll to bring it back.</p>
   </header>
   <section class="beat squares" data-from="clip" data-look="640 219 96 54" data-tall="640 222 44 60"><div class="say">
     <div class="words"><div class="was"><h2>Up close, it falls apart</h2><p>The lines were never saved. Only coloured squares.</p></div></div>
   </div></section>
   <section class="beat" data-from="clip" data-to="1:bare" data-slots="1 0" data-look="470 246 300 150" data-tall="455 245 130 150"><div class="say">
-    <div class="words"><div class="was"><h2>Enlarging can't fix that</h2></div><div class="now"><h2>So redraw every line</h2><p>Hundreds of curves a picture. 270 pictures.</p></div></div>
+    <div class="words"><div class="was"><h2>Enlarging can't fix that</h2><p>It only makes the blur bigger.</p></div><div class="now"><h2>So redraw every line</h2><p>About 400 in each of 270 pictures.</p></div></div>
   </div></section>
   <section class="beat" data-from="1:light" data-slots="0" data-score="98.25" data-look="470 246 300 150" data-tall="455 245 130 150"><div class="say">
     <div class="words"><div class="was"><h2>Then add the light</h2><p>Where lines cross, green burns to white.</p></div></div>
   </div></section>
   <section class="beat" data-from="1" data-to="2" data-slots="0 1" data-score="96.24" data-look="432 246 130 74" data-tall="436 246 62 90"><div class="say">
-    <div class="words"><div class="was"><h2 class="jagged">Jagged</h2><p>The computer's best score so far. It copied the damage too.</p></div><div class="now"><h2>Smooth</h2><p>A person chose this by eye. The score fell.</p></div></div>
+    <div class="words"><div class="was"><h2 class="jagged">Jagged</h2><p>A near-perfect copy. It copied the damage too.</p></div><div class="now"><h2>Smooth</h2><p>A person chose this by eye, though the score fell.</p></div></div>
   </div></section>
   <section class="beat" data-from="2" data-to="3" data-slots="1 0" data-score="96.57" data-look="455 246 130 74" data-tall="456 246 66 90"><div class="say">
     <div class="words"><div class="was"><h2 class="soft">Too soft</h2></div><div class="now"><h2>Sharp</h2><p>As if the trailer had been made in 4K.</p></div></div>
