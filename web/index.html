@@ -342,7 +342,9 @@ function onScroll() {
   const a = screens[i].look, b = screens[i + 1].look;
   for (const k in FINISHED) view[k] = Math.round((a[k] + (b[k] - a[k]) * t) * 100) / 100;
   const from = zoomOf(a), to = zoomOf(b);
+  const was = view.zoom;
   view.zoom = calm ? (t < 0.5 ? from : to) : from * (to / from) ** t;
+  widening = view.zoom < was;
   const edge = halfShown(view.zoom);             // don't show what is past the picture's sides
   view.at = edge > 480 ? 480 : Math.min(960 - edge, Math.max(edge, view.at));
 
@@ -375,6 +377,7 @@ function caption(cap, light) {
   }
 }
 /** Zoom the pictures, and bring view.at to the middle. The drawing has moved by drawnAt itself. */
+let widening = false;                            // zooming out: the next picture has to be wider than this one
 let drawnAt = 0, changeScene = () => {}, annotate = () => {};
 function place() {
   for (const p of pictures) {
@@ -574,7 +577,7 @@ async function start() {
     const slice = 2 * halfWidth(1), sliced = view.zoom >= 1 && slice < 720;
     const part = sliced ? 'slice' : 'whole';
     return { c: contentIndex(i), part, width: sliced ? slice : 960, scale: Math.min(most[part], fittingScale()),
-      half: halfWidth(view.zoom), glow: view.glow, soft: view.soft, aside: Math.round((view.at - 480) / 8) * 8, cut: cutAt() };
+      half: Math.min(480, halfWidth(view.zoom) + (widening ? 60 : 0)), glow: view.glow, soft: view.soft, aside: Math.round((view.at - 480) / 8) * 8, cut: cutAt() };
   }
   /** The drawing for p, with what this scene does to it. */
   function compose(p) {
