@@ -172,7 +172,7 @@ test('without WebGL2 the story leaves the window out', async (t) => {
   await page.waitForSelector('.still');
   assert.equal(await page.locator('.compare').count(), 0);
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-  assert.match(await page.textContent('footer'), /See every line/);
+  assert.match(await page.textContent('footer'), /All nine seconds/);
 });
 
 test('each picture is drawn over two screen updates, also while scrolling', async (t) => {
@@ -196,10 +196,14 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
   };
   await play(500);
   const resting = await play(2000);
-  // Down to the close-up in small steps, so that the view changes at every update.
+  // From the close-up of the lines towards the next scene in small steps, so that the view changes at
+  // every update. The scene before it holds one drawing still.
+  const from = await page.evaluate(() => { const { bottom } = document.querySelector('[data-name=hard]').getBoundingClientRect(); return bottom + scrollY - innerHeight; });
+  await page.evaluate((top) => scrollTo(0, top), from);
+  await play(500);
   const scrolling = [];
   for (let y = 0; y < 60; y++) {
-    await page.evaluate((top) => scrollTo(0, top), y * 20);
+    await page.evaluate((top) => scrollTo(0, top), from + y * 20);
     await page.evaluate(() => dispatchEvent(new Event('scroll')));
     scrolling.push(...await play(32));
   }
@@ -219,9 +223,9 @@ test('headings and numbers stay hidden until they are on screen, then arrive, al
   assert.equal(await waiting(), await page.evaluate(() => document.querySelectorAll('h2, .figure').length), 'all below the opening screen wait');
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await page.waitForFunction(() => document.querySelector('footer h2.arrive:not(.waiting)'));
-  for (const i of [5, 1]) {                      // back up: these were jumped over
-    await page.evaluate((n) => document.querySelector(`section:nth-of-type(${n})`).scrollIntoView({ block: 'center' }), i);
-    await page.waitForFunction((n) => document.querySelectorAll(`section:nth-of-type(${n}) .arrive:not(.waiting)`).length === 2, i);
+  for (const name of ['lens', 'why']) {          // back up: these were jumped over
+    await page.evaluate((n) => scrollTo(0, document.querySelector(`[data-name=${n}]`).offsetTop + 40), name);
+    await page.waitForFunction((n) => document.querySelector(`[data-name=${n}] h2.arrive:not(.waiting)`), name);
   }
   assert.equal(await page.evaluate(() => innerWidth), 390, 'the light on the headings does not widen the page');
   await page.close();
@@ -233,7 +237,7 @@ test('headings are typed out without moving the page, and end as plain text', as
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForFunction(() => document.querySelector('h1.cooling'));
   const seen = await page.evaluate(async () => {
-    const h2 = document.querySelector('h2'), text = h2.textContent, before = h2.offsetHeight, counts = [];
+    const h2 = document.querySelector('footer h2'), text = h2.textContent, before = h2.offsetHeight, counts = [];
     h2.scrollIntoView({ block: 'center' });
     while (!h2.matches('.cooling')) {
       await new Promise(requestAnimationFrame);

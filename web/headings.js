@@ -38,6 +38,13 @@ function type(el) {
   requestAnimationFrame(tick);
 }
 
+/** Bring in a heading or number, now. */
+export function arrive(el, hidden = true) {
+  el.classList.remove('waiting');
+  el.classList.add('arrive');
+  if (hidden && !el.matches('.figure')) type(el);
+}
+
 // Below the opening screen, each stays hidden until it is on screen.
 const arrivals = new IntersectionObserver((entries) => {
   for (const { target, isIntersecting, boundingClientRect } of entries) {
@@ -45,15 +52,14 @@ const arrivals = new IntersectionObserver((entries) => {
     if (!isIntersecting && !passed) continue;
     arrivals.unobserve(target);
     // The opening heading is hidden by CSS, for 2 s at most. If it is out already, it stays.
-    const hidden = target.tagName !== 'H1' || getComputedStyle(target).opacity === '0';
+    if (!passed) { arrive(target, target.tagName !== 'H1' || getComputedStyle(target).opacity === '0'); continue; }
     target.classList.remove('waiting');
-    target.classList.add(passed ? 'passed' : 'arrive');
-    if (!passed && hidden && !target.matches('.figure')) type(target);
+    target.classList.add('passed');
   }
 }, { rootMargin: '0px 0px -6% 0px' });
 for (const el of document.querySelectorAll('h1, h2, .figure')) {
   el.dataset.text = el.textContent;
   if (calm) continue;
   if (el.tagName !== 'H1') el.classList.add('waiting');
-  arrivals.observe(el);
+  if (!el.closest('.cap')) arrivals.observe(el);   // the page itself shows the captions
 }
