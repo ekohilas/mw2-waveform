@@ -3,12 +3,13 @@
 // Passes per content frame (full-size buffers are the padded Hp x Wp canvas
 // of the Python Canvas, so geometry matches):
 //   splat    one point per arc-length sample, evaluated in the vertex shader
-//            -> SPLAT (r,g,b = mass of width layers 0,1,2); exact bilinear
-//            weights on 2x2 point sprites, additive float blending
+//            -> SPLAT (r,g,b = mass of width layers 0,1,2; a = the part of
+//            layer 0 that glows); exact bilinear weights on 2x2 point sprites,
+//            additive float blending
 //   wide     SPLAT.b summed in D x D bins, periodic blur by soft_sigma[1]
 //   soft     SPLAT.g summed in D1 x D1 bins, blur by hypot(soft_sigma[0],
 //            sigma_k), k = r,g,b: layer 1's pre-blur and line kernel in one
-//   line     SPLAT.r blurred by sigma_k                 -> K (into SPLAT)
+//   line     SPLAT.r blurred by sigma_0 and SPLAT.a by the wider sigma_k -> K (into SPLAT)
 //            (kernels wide enough for layer 1's bins are added to soft instead)
 //   haze     bicubic upsample, x axis only
 //   compose  crop, E_c = tint_c sum_k A_kc n_k (K_k + soft_k + wide) + haze_c (y axis), tonemap
@@ -21,13 +22,14 @@
 
 import { TAIL_EPS, kernelTaps, wrapTaps, tapRadius, goodSize } from './kernels.js';
 import { buildSegments, TEX_W, IDX_STEP } from './strands.js';
-import { layerTiles, dilate, tileRects } from './tiles.js';
+import { STRANDS, LINE_X, LINE, SOFT_X, SOFT, layerTiles, dilate, tileRects } from './tiles.js';
 
 const TW = 960, TH = 540;
 const MAX_TAPS = 128;       // uniform array size of the blur shaders
 const TILE = 8;             // tile side in trace px
 const MAX_BIN = 16;         // largest bin side in trace px
 const SOFT_MIN = 2;         // layers 1 and 2 are binned while their blur stays >= this many bins
+const GLOW = 3;             // SPLAT channel that the wider line kernels blur; sigma_0 is never wide enough for bins
 
 // Instanced tile rectangles, in pixels of the padded canvas / uDiv.
 const VS_RECT = `#version 300 es
@@ -58,8 +60,9 @@ uniform isampler2D uIdx;     // segment of every IDX_STEP-th sample, + end
 uniform float uScale;
 uniform vec2 uOfs;           // (s - 1) / 2 + pad, less the left edge of the part drawn
 uniform vec2 uSize;
+uniform float uGlowB;        // brightness of a sharp stroke that has half of the glow
 flat out vec2 vPos;
-flat out vec3 vMass;
+flat out vec4 vMass;
 const int TW = ${TEX_W};
 ivec2 at(int i) { return ivec2(i % TW, i / TW); }
 void main() {
@@ -85,10 +88,10 @@ void main() {
              + (-6.0 * t2 + 6.0 * t) * B.y + (3.0 * t2 - 2.0 * t) * h * B.z;
   float px = A.x + t * h;
   float ds = sqrt(h * h + dydt * dydt + 1e-12) / float(n);
-  float m = mix(A.w, B.w, t) * ds;
+  float b = mix(A.w, B.w, t), m = b * ds;
   float us = mix(ua, ub, t);
   float w0 = max(1.0 - us, 0.0), w2 = max(us - 1.0, 0.0);
-  vMass = m * vec3(w0, 1.0 - w0 - w2, w2);
+  vMass = m * vec4(w0, 1.0 - w0 - w2, w2, w0 * b / max(b + uGlowB, 1e-9));
   vec2 pos = vec2(px, py) * uScale + uOfs;
   vPos = pos;
   // pixel i spans [i, i+1) in window coords; a 2-px point centred on
@@ -100,11 +103,11 @@ void main() {
 const FS_SPLAT = `#version 300 es
 precision highp float;
 flat in vec2 vPos;
-flat in vec3 vMass;
+flat in vec4 vMass;
 out vec4 o;
 void main() {
   vec2 w = max(1.0 - abs(gl_FragCoord.xy - 0.5 - vPos), 0.0);
-  o = vec4(vMass * (w.x * w.y), 0.0);
+  o = vMass * (w.x * w.y);
 }`;
 
 // Separable 1-D convolution. swz has one source channel for each kernel that
@@ -427,7 +430,7 @@ export class TraceRenderer {
    * playback doesn't stop for them at the first change of size.
    */
   warmUp() {
-    for (const swz of ['r', 'rr', 'gg', 'rg']) {
+    for (const swz of ['r', 'rr', 'ra', 'gg', 'rg']) {
       const key = `${swz}|none`;
       if (!this.blurProgs.has(key)) this.blursStarted.set(key, startProgram(this.gl, VS_RECT, blurShader(swz, 'none')));
     }
@@ -560,19 +563,16 @@ export class TraceRenderer {
     const ofsY = (s - 1) / 2 + this.pad, ofsX = ofsY - this.x0;
     // tiles each pass has to draw
     const tl = this.tile, nc = this.cols, nr = this.rows;
-    const rects = (m, clip, d) => tileRects(m, nc, nr, tl, clip, d);
+    const rects = (m, clip, d, bits) => tileRects(m, nc, nr, tl, clip, d, bits);
     // pixels of the padded canvas that compose reads, plus a margin
     const view = (mx, my) => [Math.max(0, this.pad - mx), Math.max(0, this.pad - my),
       Math.min(this.Wp, this.pad + this.W + mx), Math.min(this.Hp, this.pad + this.H + my)];
     const radius = (taps) => Math.max(...taps.map((t) => t.length)) - 1;
     const whole = view(this.Wp, this.Hp);
     const edge = D1 > 1 ? D1 : 0;         // the bilinear upsample reads one more bin
-    const reach = (taps, d) => Math.ceil(Math.max(...taps.map((t) => t.length)) * d / tl);
-    const [m0, m1, m2] = layerTiles(fr, s, ofsX, ofsY, tl, nc, nr);
-    const lineH = dilate(m0, nc, nr, reach(lineTaps, 1), 0), lineV = dilate(lineH, nc, nr, 0, reach(lineTaps, 1));
-    const softH = dilate(m1, nc, nr, reach(softTaps, D1), 0), softV = dilate(softH, nc, nr, 0, reach(softTaps, D1));
-    const glowH = glow ? dilate(m0, nc, nr, reach(glowTaps, D1), 0) : null;
-    const glowV = glow ? dilate(glowH, nc, nr, 0, reach(glowTaps, D1)) : null;
+    const marks = layerTiles(fr, s, ofsX, ofsY, tl, nc, nr, {
+      line: radius(lineTaps), soft: (Math.max(radius(softTaps), radius(glowTaps)) + 1) * D1 + 2 * edge, glow,       // compose reads the bins bilinearly
+    });
     this._grid('hazeTex', fr.hazeW, fr.hazeH, gl.RGBA32F, gl.RGBA, gl.FLOAT, fr.haze);
     this._grid('tintTex', fr.tintW, fr.tintH, gl.RG8_SNORM, gl.RG, gl.BYTE, fr.tint);
     const t2 = performance.now();
@@ -597,6 +597,7 @@ export class TraceRenderer {
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.up.idx.tex);
       gl.uniform1i(u.uIdx, 3);
       gl.uniform1f(u.uScale, s);
+      gl.uniform1f(u.uGlowB, look.glow_b ?? 0);
       gl.uniform2f(u.uOfs, ofsX, ofsY);
       gl.uniform2f(u.uSize, this.Wp, this.Hp);
       gl.enable(gl.BLEND);
@@ -609,8 +610,8 @@ export class TraceRenderer {
     // ---- layer 2: wide strokes. One more bin than the kernel reaches, because
     // compose reads the bins bilinearly.
     const wideTiles = Math.ceil((tapRadius(SL) + 2) * D / tl);
-    const wideRows = dilate(m2, nc, nr, wideTiles, 0), wideAll = dilate(wideRows, nc, nr, 0, wideTiles), wideView = view(D, D);
-    this._down(low, 2, rects(m2, whole, D), D);
+    const wideRows = dilate(marks, nc, nr, wideTiles, 0, STRANDS[2]), wideAll = dilate(wideRows, nc, nr, 0, wideTiles), wideView = view(D, D);
+    this._down(low, 2, rects(marks, whole, D, STRANDS[2]), D);
     this._blur(low, lowT, [1, 0], wideH, 'r', rects(wideRows, [wideView[0], 0, wideView[2], this.Hp], D), D, true);
     this._blur(lowT, low, [0, 1], wideV, 'r', rects(wideAll, wideView, D), D, true);
     mark('wide');
@@ -619,37 +620,37 @@ export class TraceRenderer {
     const softView = view(edge, edge), softViewH = view(edge, edge + (radius(softTaps) + 1) * D1);
     if (D1 > 1) {
       const softT = this._low('softT', D1, fmtK);
-      this._down(soft, 1, rects(m1, whole, D1), D1);
-      this._blur(soft, softT, [1, 0], softTaps, one('r'), rects(softH, softViewH, D1), D1);
-      this._blur(softT, soft, [0, 1], softTaps, each, rects(softV, softView, D1), D1);
+      this._down(soft, 1, rects(marks, whole, D1, STRANDS[1]), D1);
+      this._blur(soft, softT, [1, 0], softTaps, one('r'), rects(marks, softViewH, D1, SOFT_X), D1);
+      this._blur(softT, soft, [0, 1], softTaps, each, rects(marks, softView, D1, SOFT), D1);
       if (glow) {
         const bins = this._low('glow', D1, gl.R16F);
-        this._down(bins, 0, rects(m0, whole, D1), D1);
-        this._blur(bins, softT, [1, 0], glowTaps, one('r'), rects(glowH, view(edge, edge + (radius(glowTaps) + 1) * D1), D1), D1);
-        this._blur(softT, soft, [0, 1], glowTaps, each, rects(glowV, softView, D1), D1, false, true);
+        this._down(bins, GLOW, rects(marks, whole, D1, STRANDS[0]), D1);
+        this._blur(bins, softT, [1, 0], glowTaps, one('r'), rects(marks, view(edge, edge + (radius(glowTaps) + 1) * D1), D1, SOFT_X), D1);
+        this._blur(softT, soft, [0, 1], glowTaps, each, rects(marks, softView, D1, SOFT), D1, false, true);
       }
     } else {
-      this._blur(T.splat, tmp, [1, 0], softTaps, one('g'), rects(softH, softViewH));
-      this._blur(tmp, soft, [0, 1], softTaps, each, rects(softV, softView));
+      this._blur(T.splat, tmp, [1, 0], softTaps, one('g'), rects(marks, softViewH, 1, SOFT_X));
+      this._blur(tmp, soft, [0, 1], softTaps, each, rects(marks, softView, 1, SOFT));
     }
     mark('soft');
     const t3 = performance.now();
-    this.prepared = { fr, count, comp, D, D1, low, soft, tmp, wideAll, softV, glowV, lineTaps, lineH, lineV, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 };
+    this.prepared = { fr, count, comp, D, D1, low, soft, tmp, wideAll, marks, lineTaps, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 };
     gl.flush();                                  // start now, not when present() adds to it
   }
 
   /** The second half of render(): put the prepared picture on the canvas. */
   present() {
     const gl = this.gl, T = this.targets, s = this.s, nc = this.cols, nr = this.rows, tl = this.tile;
-    const { fr, count, comp, D, D1, low, soft, tmp, wideAll, softV, glowV, lineTaps, lineH, lineV, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 } = this.prepared;
+    const { fr, count, comp, D, D1, low, soft, tmp, wideAll, marks, lineTaps, one, each, edge, view, rects, radius, mark, prof, t0, t1, t2, t3 } = this.prepared;
     const look = fr.look, t4 = performance.now();
     this.prepared = null;                        // its buffers are used up below
     // Resizing clears the canvas, so it waits until there is a picture to put there.
     if (this.canvas.width !== this.W) this.canvas.width = this.W;
     if (this.canvas.height !== this.H) this.canvas.height = this.H;
     // ---- layer 0: sharp strands; K reuses SPLAT, which is done with
-    this._blur(T.splat, tmp, [1, 0], lineTaps, one('r'), rects(lineH, view(0, radius(lineTaps))));
-    this._blur(tmp, T.splat, [0, 1], lineTaps, each, rects(lineV, view(0, 0)));
+    this._blur(T.splat, tmp, [1, 0], lineTaps, 'raa'.slice(0, one('r').length), rects(marks, view(0, radius(lineTaps)), 1, LINE_X));
+    this._blur(tmp, T.splat, [0, 1], lineTaps, each, rects(marks, view(0, 0), 1, LINE));
     mark('line');
     // ---- haze, x axis
     const hz = this._hazeTarget(fr.hazeH);
@@ -670,17 +671,14 @@ export class TraceRenderer {
       M[comp[k] * 3 + c] += look.A[k][c] * n[k];   // column k of uM = component k's RGB
       Ms[c] += look.A[k][c] * n[k];
     }
-    // tiles that neither strand blur reaches skip those two layers
-    if (glowV) for (let i = 0; i < softV.length; i++) softV[i] |= glowV[i];
-    const lit = dilate(softV, nc, nr, Math.ceil(2 * edge / tl), Math.ceil(2 * edge / tl));
-    for (let i = 0; i < lit.length; i++) lit[i] |= lineV[i];
-    // the other tiles need drawing where the wide glow or the haze reaches; the rest is black
+    // tiles that neither strand blur reaches skip those two layers, and need
+    // drawing where the wide glow or the haze reaches; the rest is black
     const dim = dilate(wideAll, nc, nr, Math.ceil(D / tl), Math.ceil(D / tl));
     this._hazeTiles(fr, dim);
-    for (let i = 0; i < lit.length; i++) dim[i] &= 1 - lit[i];
+    for (let i = 0; i < dim.length; i++) if (marks[i] & (LINE | SOFT)) dim[i] = 0;
     for (const isLit of [0, 1]) {
       const { p, u } = this.progCompose[isLit];
-      const r = rects(isLit ? lit : dim, view(0, 0));
+      const r = isLit ? rects(marks, view(0, 0), 1, LINE | SOFT) : rects(dim, view(0, 0));
       for (let i = 0; i < r.length; i += 4) {      // padded canvas, top-down -> window
         const y0 = r[i + 1] - this.pad, y1 = r[i + 3] - this.pad;
         r[i] -= this.pad; r[i + 2] -= this.pad;

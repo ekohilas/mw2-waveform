@@ -32,5 +32,6 @@
   0.9
  ],
  "haze_step": 8,
+ "glow_b": 0.16,
  "contrast": 1.24
 }

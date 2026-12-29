@@ -14,7 +14,14 @@ export function addItem(name, total = null) {
 }
 
 export function updateItem(item, update) {
+  if (Object.keys(update).every((k) => item[k] === update[k])) return;
   Object.assign(item, update);
+  changes.dispatchEvent(new Event('change'));
+}
+
+/** Take away a download that turns out not to be needed. */
+export function removeItem(item) {
+  if (items.includes(item)) items.splice(items.indexOf(item), 1);
   changes.dispatchEvent(new Event('change'));
 }
 
