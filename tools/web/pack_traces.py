@@ -47,7 +47,7 @@ import numpy as np  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 Q_OFF, Q_SCALE, B_SCALE, HAZE_SCALE, B_MAX = 48.0, 64.0, 4096.0, 4096.0, 3.0
-TINT_STEPS, TINT_GRID = 4, (135, 240)      # finish.py rounds to TINT_STEPS levels per factor of two
+TINT_STEPS, TINT_GRID = 4, (270, 480)      # recolour.py rounds to TINT_STEPS levels per factor of two
 LIMITS = {"x": 1 / 100, "y": 1 / 100, "b": 1 / 4000, "u": 1 / 200, "haze": 1 / 2000, "tint": 1e-3}   # largest errors accepted
 
 
