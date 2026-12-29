@@ -351,15 +351,16 @@ export class TraceRenderer {
    * width (trace px), only that much of the middle of the picture is drawn, and
    * the canvas is that much narrower. Strands past its padding are ignored.
    * The canvas keeps its size and picture until the next present().
+   * `centre` (trace px) is the middle of that part.
    */
-  setScale(s, width = TW) {
+  setScale(s, width = TW, centre = TW / 2) {
+    this.x0 = (centre - width / 2) * s;
     if (this.s === s && this.width === width && this.targets) return;
     this._free();
     this.prepared = null;
     const gl = this.gl;
     this.s = s;
     this.width = width;
-    this.x0 = (TW - width) / 2 * s;
     this.W = width * s; this.H = TH * s;
     this.pad = Math.ceil(3.2 * 7.6 * s);
     this.Wp = goodSize(this.W + 2 * this.pad);
