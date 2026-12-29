@@ -129,7 +129,7 @@ def haze_controls(haze, r0, r1):
     P, Q = np.linalg.pinv(U, rcond=1e-6), np.linalg.pinv(V)
     full = h
     for _ in range(3000):                    # values that were cut off at 0 were at or below it
-        c = P @ full @ Q.T
+        c = np.maximum(P @ full @ Q.T, 0)    # they came from softplus: never negative
         out = U @ c @ V.T
         if np.abs(np.maximum(out, 0) - h).max() < HAZE_TOL:
             return c
