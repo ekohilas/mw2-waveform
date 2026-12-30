@@ -14,7 +14,7 @@ Two things went wrong in the steps before, although the drawings came closer to 
   The bundle in the middle of the picture really is many lines, so it is left alone.
 
 Then the brightness of everything, and slightly the place of the lines, is fitted again.
-It runs after relight.py and before recolour.py.
+It runs after relight.py and before knots.py.
 
     python -m tools.trace.noise --traces A --jobs 4 --out /tmp/noise.npy
     python -m tools.trace.tidy --all --jobs 4 --traces A --noise /tmp/noise.npy --out B
