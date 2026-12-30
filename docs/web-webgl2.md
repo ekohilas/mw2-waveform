@@ -71,6 +71,17 @@ Requirements: WebGL2 with `EXT_color_buffer_float`. Buffers for the padded
 canvas take up to about 12 MB at 960×540, 47 MB at 1080p and 185 MB at 4K
 (estimated from the buffer formats).
 
+### The dive (story prototype 05)
+
+On this branch the story is one camera move into drawing 203 (content frame 407) and back,
+in `web/dive.js`. Time stands still during it, and `web/lens.js` draws that drawing at any depth
+of zoom, which the player's renderer, a whole picture of at most 4K, can't. The thin core of
+every line is worked out per screen pixel; glow, soft strands and haze come from a 960×540 grid.
+At 1080p it differs from the player by about 0.16 of 255 levels on average.
+`web/dive.bin` holds the same drawing as this repo had it earlier (`tools/web/make_dive.py`):
+the overfit traces and the first smooth lines. The deepest stop is the arch whose brown was questioned
+in PR 38 (`docs/colour-and-wisps.md`).
+
 ## Pack format (`tools/web/pack_traces.py`)
 
 `tools/trace/smooth.py` fits each strand as a cubic B-spline with a control

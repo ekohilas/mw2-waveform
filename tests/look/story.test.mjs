@@ -45,95 +45,54 @@ test('a phone shows the whole waveform first, then a close-up', async () => {
   await page.waitForSelector('#loading', { state: 'hidden' });           // all loaded, and nobody opened the list
   const width = () => page.evaluate(() => document.getElementById('picture').getBoundingClientRect().width);
   assert.ok(Math.abs(await width() - 390) < 1, `the opening picture is ${await width()} px wide on a 390 px screen`);
-  await page.evaluate(() => document.querySelector('section:nth-of-type(2) .figure').scrollIntoView({ block: 'center' }));
-  await page.waitForFunction(() => document.getElementById('picture').getBoundingClientRect().height >= innerHeight - 1);
-  assert.ok(await page.evaluate(() => document.getElementById('c').getBoundingClientRect().width >= innerWidth), 'the slice drawn covers the screen');
+  await toStop(page, 2.5);
+  await page.waitForFunction(() => parseFloat(document.getElementById('depth').textContent.slice(1)) > 7);
+  assert.ok(await page.evaluate(() => document.body.matches('.diving')), 'time stands still');
   await page.close();
 });
 
-/** Scroll until the window onto the clip has gone `share` of its way. */
-const toWindow = (page, share) => page.evaluate((share) => {
-  const { top, height } = document.querySelector('.compare').getBoundingClientRect(), h = innerHeight;
-  scrollTo(0, scrollY + top - 0.32 * h + share * (height - 0.36 * h));
-  // The page hears of it in the next screen update.
-  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-}, share);
-const openWindow = async (page) => {
-  await page.goto(`${site.url}/web/index.html`);
-  await page.waitForSelector('#play:not([hidden])');
-  await toWindow(page, 0.5);
-  await page.waitForFunction(() => document.querySelector('.track').style.visibility === 'visible', null, { timeout: 60_000 });
-};
+/** Scroll to a stop of the dive: 2.5 is halfway through the second section. */
+const toStop = (page, at) => page.evaluate((at) => {
+  const parts = [...document.querySelectorAll('header, section, footer')], i = Math.floor(at);
+  const start = (n) => (n ? parts[n].offsetTop - 0.45 * innerHeight : 0);
+  scrollTo(0, start(i) + (at - i) * (start(i + 1) - start(i)));
+}, at);
 
-test('the window onto the original clip moves from left to right, over the same place in the picture', async (t) => {
-  for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
-    const page = await open(t, { viewport });
-    await openWindow(page);
-    await page.evaluate(() => document.getElementById('play').click());   // drawing in software would slow this down
-    let last = -Infinity;
-    for (const share of [0.02, 0.25, 0.5, 0.75, 0.98]) {
-      await toWindow(page, share);
-      const { left, right, apart } = await page.evaluate(() => {
-        const box = (q) => document.querySelector(q).getBoundingClientRect(), a = box('#picture'), b = box('.pane .picture');
-        return { left: box('.pane').left, right: box('.pane').right, apart: Math.max(...['left', 'top', 'width', 'height'].map((k) => Math.abs(a[k] - b[k]))) };
-      });
-      assert.ok(apart < 1, `at ${share} the clip is ${apart} px off the drawing`);
-      assert.ok(Math.abs(right - left - viewport.width / 2) < 1, `the window is ${right - left} px wide on a ${viewport.width} px screen`);
-      assert.ok(left > last, `at ${share} the window is at ${left} px, after ${last} px`);
-      if (share === 0.02) assert.ok(right < 0, 'it comes in from outside the screen');
-      if (share === 0.98) assert.ok(left > viewport.width, 'it leaves the screen');
-      last = left;
-    }
-  }
-});
-
-test('the clip keeps running next to the drawing, in step with it', async (t) => {
-  const page = await open(t, { viewport: { width: 640, height: 360 } });
-  await openWindow(page);
-  // Note which picture each side shows at every screen update, through the end of
-  // the animation. Drawing takes no time here: the software renderer is too slow.
-  const pairs = await page.evaluate(async () => {
-    const { TraceRenderer: { prototype } } = await import('/web/webgl2/renderer.js');
-    const { prepare, present } = prototype, gl = WebGL2RenderingContext.prototype, { texImage2D } = gl;
-    let c = 0, next = 0;
-    prototype.prepare = (fr) => { next = fr.c; };
-    prototype.present = () => { c = next; };
-    gl.texImage2D = function (...args) {
-      const frame = args.at(-1);
-      if (frame instanceof VideoFrame) window.clipShows = Math.round(frame.timestamp * 30000 / 1001 / 1e6);
-      return texImage2D.apply(this, args);
+test('the still picture of the dive is the player\'s own, and lies over the right picture of the clip', async (t) => {
+  const page = await open(t);
+  await page.route('**/empty', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+  await page.goto(`${site.url}/empty`);
+  const { mean, green } = await page.evaluate(async () => {
+    const { Lens, clipPicture } = await import('/web/lens.js'), { readMp4 } = await import('/web/footage.js');
+    const { loadPack, decodeFrame } = await import('/web/webgl2/pack.js'), { TraceRenderer } = await import('/web/webgl2/renderer.js');
+    const pixels = (picture, w, h) => {
+      const c = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+      c.drawImage(picture, 0, 0, w, h);
+      return c.getImageData(0, 0, w, h).data;
     };
-    const pairs = [];
-    for (let i = 0; i < 660; i++) {
-      await new Promise(requestAnimationFrame);
-      pairs.push([(c - 1) / 2, window.clipShows]);
-    }
-    Object.assign(prototype, { prepare, present });
-    return pairs.slice(60);
+    const pack = await loadPack(fetch('/web/data/traces.bin'));
+    await pack.whole;
+    const fr = decodeFrame(pack, 407), one = document.createElement('canvas'), two = document.createElement('canvas');
+    const renderer = new TraceRenderer(one);
+    renderer.setScale(2);
+    renderer.render(fr);
+    const a = pixels(one, 1920, 1080);
+    two.width = 1920; two.height = 1080;
+    const lens = new Lens(two), whole = { x: 480, y: 270, k: 2, at: [960, 540] };
+    lens.add('now', fr);
+    lens.draw(whole, [{ version: 'now' }]);
+    const b = pixels(two, 1920, 1080);
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+    lens.setClip(await clipPicture(readMp4(await (await fetch('/web/original.mp4')).arrayBuffer()), 203));
+    lens.draw(whole, [{ version: 'clip' }]);
+    return { mean: sum / (a.length * 3 / 4), green: [...pixels(two, 960, 540)].filter((_, i) => i % 4 === 1) };
   });
-  const off = pairs.filter(([drawing, clip]) => drawing !== clip), seen = new Set(pairs.map(([, clip]) => clip)).size;
-  t.diagnostic(`${off.length} of ${pairs.length} screen updates differ; the clip showed ${seen} pictures`);
-  assert.ok(off.length <= pairs.length / 50, `out of step: ${JSON.stringify(off.slice(0, 20))}`);
-  assert.ok(seen > 250, `the clip showed only ${seen} pictures`);
-
-  // The picture with that number is the reference clip's. A WebGL canvas can be
-  // read only until the screen update ends.
-  const [d, green] = await page.evaluate(() => new Promise((resolve) => {
-    const gl = WebGL2RenderingContext.prototype, { drawArrays } = gl;
-    gl.drawArrays = function (...args) {
-      drawArrays.apply(this, args);
-      if (this.canvas.id !== 'clip') return;
-      gl.drawArrays = drawArrays;
-      const c = new OffscreenCanvas(960, 540).getContext('2d', { willReadFrequently: true });
-      c.drawImage(this.canvas, 0, 0, 960, 540);
-      resolve([window.clipShows, [...c.getImageData(0, 0, 960, 540).data].filter((_, i) => i % 4 === 1)]);
-    };
-  }));
+  t.diagnostic(`${mean.toFixed(3)} levels from the player`);
+  assert.ok(mean < 0.3, `the still picture is ${mean.toFixed(3)} of 255 levels from the player's`);
   const levels = [];
   for await (const { data } of clipDrawings()) levels.push(green.reduce((sum, v, i) => sum + Math.abs(v - data[3 * i + 1]), 0) / green.length);
-  const best = levels.indexOf(Math.min(...levels));
-  t.diagnostic(`drawing ${d} is ${levels[d].toFixed(2)} levels from the reference clip's`);
-  assert.equal(best, d, 'the clip shows another picture than its number says');
+  assert.equal(levels.indexOf(Math.min(...levels)), 203, 'the dive shows another picture of the clip');
 });
 
 test('the clip is fetched only after the traces', async (t) => {
@@ -146,7 +105,7 @@ test('the clip is fetched only after the traces', async (t) => {
   assert.ok(clip.startTime >= traces.responseEnd, `asked for at ${clip.startTime} ms, and the traces were done at ${traces.responseEnd} ms`);
 });
 
-test('a browser that can\'t decode the clip leaves the window out and plays on', async (t) => {
+test('a browser that can\'t decode the clip leaves it out and plays on', async (t) => {
   const ways = [
     () => { delete window.VideoDecoder; },
     () => {                                      // a decoder that takes the clip and then gives up on it, as in Safari 17
@@ -159,20 +118,23 @@ test('a browser that can\'t decode the clip leaves the window out and plays on',
     await page.addInitScript(way);
     await page.goto(`${site.url}/web/index.html`);
     await page.waitForSelector('#play:not([hidden])');
-    await page.evaluate(() => document.querySelector('.compare')?.scrollIntoView());
-    await page.waitForFunction(() => !document.querySelector('.compare'));
+    await page.waitForSelector('body[data-ready]');
     assert.equal(await page.textContent('#play'), 'Pause');
+    await toStop(page, 1.4);                     // where the clip would come in
+    await page.waitForSelector('.diving');
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(() => document.getElementById('edge').style.visibility), 'hidden');
   }
 });
 
-test('without WebGL2 the story leaves the window out', async (t) => {
+test('without WebGL2 the story is text over a still', async (t) => {
   const page = await open(t);
   await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
   await page.goto(`${site.url}/web/index.html`);
   await page.waitForSelector('.still');
-  assert.equal(await page.locator('.compare').count(), 0);
-  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-  assert.match(await page.textContent('footer'), /See every line/);
+  await page.locator('section:nth-of-type(5) h2').scrollIntoViewIfNeeded();
+  assert.ok(await page.locator('section:nth-of-type(5) p').isVisible());
+  assert.match(await page.textContent('footer'), /Nine seconds, sharp/);
 });
 
 test('each picture is drawn over two screen updates, also while scrolling', async (t) => {
@@ -196,10 +158,10 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
   };
   await play(500);
   const resting = await play(9000);               // the whole animation, so that it starts again
-  // Down to the close-up in small steps, so that the view changes at every update.
+  // In small steps, so that the view changes at every update, and not as far as where time runs ahead.
   const scrolling = [];
   for (let y = 0; y < 60; y++) {
-    await page.evaluate((top) => scrollTo(0, top), y * 20);
+    await page.evaluate((top) => scrollTo(0, top), y * 2);
     await page.evaluate(() => dispatchEvent(new Event('scroll')));
     scrolling.push(...await play(32));
   }
@@ -221,8 +183,8 @@ test('headings and numbers stay hidden until they are on screen, then arrive, al
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await page.waitForFunction(() => document.querySelector('footer h2.arrive:not(.waiting)'));
   for (const i of [5, 1]) {                      // back up: these were jumped over
-    await page.evaluate((n) => document.querySelector(`section:nth-of-type(${n})`).scrollIntoView({ block: 'center' }), i);
-    await page.waitForFunction((n) => document.querySelectorAll(`section:nth-of-type(${n}) .arrive:not(.waiting)`).length === 2, i);
+    await page.evaluate((n) => document.querySelector(`section:nth-of-type(${n})`).scrollIntoView(), i);
+    await page.waitForFunction((n) => document.querySelectorAll(`section:nth-of-type(${n}) .arrive:not(.waiting)`).length === 1, i);
   }
   assert.equal(await page.evaluate(() => innerWidth), 390, 'the light on the headings does not widen the page');
   await page.close();
@@ -235,7 +197,7 @@ test('headings are typed out without moving the page, and end as plain text', as
   await page.waitForFunction(() => document.querySelector('h1.cooling'));
   const seen = await page.evaluate(async () => {
     const h2 = document.querySelector('h2'), text = h2.textContent, before = h2.offsetHeight, counts = [];
-    h2.scrollIntoView({ block: 'center' });
+    h2.closest('section').scrollIntoView();
     while (!h2.matches('.cooling')) {
       await new Promise(requestAnimationFrame);
       if (h2.matches('.typing')) counts.push([h2.querySelectorAll('.typed').length, h2.offsetHeight, h2.ariaLabel]);
@@ -262,7 +224,7 @@ test('with reduced motion, headings and numbers are there from the start', async
 
 test('the loading text shows the share of the traces and the clip that has arrived, and a tap what is loading, then goes away', async () => {
   const traces = fs.readFileSync(path.join(ROOT, 'web/data/traces.bin'));
-  const half = Math.ceil(traces.length / 2), all = traces.length + fs.statSync(path.join(ROOT, 'web/original.mp4')).size;
+  const half = Math.ceil(traces.length / 2), all = traces.length + ['dive.bin', 'original.mp4'].reduce((sum, name) => sum + fs.statSync(path.join(ROOT, 'web', name)).size, 0);
   let finish;
   // Sends the first half, and the rest when told to.
   const slow = http.createServer((req, res) => {
@@ -291,7 +253,7 @@ test('the loading text shows the share of the traces and the clip that has arriv
     await list.waitFor();
     const size = (n) => (n / 1e6).toFixed(1), total = `${size(traces.length)} MB`;
     assert.deepEqual(await list.locator('li').evaluateAll((all) => all.map((li) => [li.firstChild.textContent, li.querySelector('span').textContent])),
-      [['Waveform lines', `${size(Math.floor(half / 1e5) * 1e5)} of ${total}`], ['Original clip', 'Waiting']]);
+      [['Waveform lines', `${size(Math.floor(half / 1e5) * 1e5)} of ${total}`], ['Earlier versions', 'Waiting'], ['Original clip', 'Waiting']]);
     const opened = await list.boundingBox();
     assert.ok(opened.x >= 0 && opened.x + opened.width <= 390, `the list is at ${JSON.stringify(opened)}, not all on screen`);
     assert.deepEqual(await page.locator('#loading').boundingBox(), box, 'the text stays put when the list opens');

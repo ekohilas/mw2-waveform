@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>MW2 waveform, redrawn in 4K</title>
-<meta name="description" content="How nine seconds of a 720p Modern Warfare 2 teaser became curves that a browser can draw at 4K.">
+<meta name="description" content="Dive into one line of a nine-second video that was redrawn to stay sharp at any size.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>
 // Start the download before the modules arrive, and first the worker that unpacks it: its
@@ -19,7 +19,8 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 <link rel="modulepreload" href="webgl2/kernels.js">
 <link rel="modulepreload" href="webgl2/strands.js">
 <link rel="modulepreload" href="webgl2/tiles.js">
-<link rel="modulepreload" href="stages.js">
+<link rel="modulepreload" href="lens.js">
+<link rel="modulepreload" href="dive.js">
 <link rel="modulepreload" href="footage.js">
 <link rel="modulepreload" href="loading.js">
 <script type="module" src="headings.js"></script>
@@ -37,35 +38,44 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   :root { --game: #fff; --game-dim: #d9d9d9; --panel: #333; --panel-lit: #808080; --bar: #000; --note: #cfc; --note-glow: #4d994d; }
   * { box-sizing: border-box; }
   body { margin: 0; background: #000; color: var(--ink); font: 500 21px/1.48 var(--text); overflow-x: clip; }
-  /* The canvas stays put behind the page. Its opacity over black is the dimming. */
+  /* The picture stays put behind the page, and dive.js moves the camera over it. #c is the
+     player's, which plays; #lens draws one still picture at any depth. */
   #stage { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; overflow: hidden; }
-  /* The whole 16:9 picture, large enough to cover the screen. The script zooms it. */
-  .picture { position: absolute; left: 50%; top: 50%; width: max(100vw, 177.78vh); width: max(100vw, 177.78lvh); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); }
-  @media (orientation: portrait) { #picture:not(.placed) { width: 100vw; } }   /* the opening screen, before the script runs */
-  #picture img, #picture canvas { position: absolute; top: 0; left: 50%; width: 100%; height: 100%; transform: translateX(-50%); }
+  #picture { position: absolute; left: 0; top: 0; width: 960px; height: 540px; transform-origin: 0 0; }
+  @media (scripting: none) { #picture { width: 100vw; height: 56.25vw; top: 20vh; } }
+  #picture img, #picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   #picture canvas { visibility: hidden; }
   .drawn #picture canvas { visibility: visible; }
   .drawn #picture img { display: none; }
+  #lens { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .35s; }
+  .diving #lens { opacity: 1; transition: opacity .2s; }
   main { position: relative; overflow-x: clip; }   /* or the light on the headings widens the page on a phone */
-  /* A tall window onto the original clip, half as wide as the screen. While its part
-     of the page passes, the script moves it across the screen, and the clip in it the
-     other way, so that the clip stays exactly over the waveform. */
-  .compare { height: 240vh; }
-  .track { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; overflow: hidden; pointer-events: none; visibility: hidden; }
-  .pane { position: absolute; top: 0; left: 0; height: 100%; width: 50%; }
-  .pane .hole { position: absolute; inset: 0; overflow: hidden; background: #000; }
-  .pane .screen { position: absolute; top: 0; left: 0; height: 100%; }
-  .pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .pane::after { content: ""; position: absolute; inset: 0; border: solid var(--lit); border-width: 0 2px; }
-  .tag { position: absolute; z-index: 1; top: 14vh; margin: 0 12px; padding: 4px 10px; font-size: 16px; line-height: 1.4; white-space: nowrap; text-transform: uppercase; color: var(--game); background: var(--bar); }
-  .tag.before { right: 100%; }
-  .tag.after { left: 100%; }
-  .tag.original { color: var(--bar); background: var(--lit); font-weight: 500; }
-  @media (max-width: 600px) { .tag { margin-inline: 8px; padding-inline: 8px; font-size: 14px; } .tag span { display: none; } }
+  /* The edge between two versions of the picture, moving across as you scroll. */
+  #edge { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--lit); visibility: hidden; }
+  .tag { position: absolute; top: 12vh; margin: 0 10px; padding: 4px 10px; font-size: 16px; line-height: 1.4; white-space: nowrap; text-transform: uppercase; color: var(--game); background: var(--bar); transition: opacity .2s; }
+  .tag:empty { display: none; }
+  .tag b { font-weight: 500; color: var(--lit); }
+  .tag.fresh { right: 100%; }
+  .tag.old { left: 100%; }
+  #edge.window .old { visibility: hidden; }
+  #edge .far { position: absolute; top: 0; bottom: 0; left: calc(-1 * var(--window)); width: 2px; background: var(--lit); display: none; }
+  #edge.window .far { display: block; }
+  @media (max-width: 600px) { .tag { margin-inline: 6px; padding-inline: 8px; font-size: 15px; } }
+  /* The mark that was made by hand. */
+  #ring { position: absolute; left: 0; top: 0; width: 100px; height: 100px; overflow: visible; transform-origin: 0 0; visibility: hidden; }
+  #ring path { fill: none; stroke: #fff; stroke-linecap: round; stroke-dasharray: 1; }
+  /* How deep: the whole picture with the part on screen, and the number of times enlarged. */
+  #depth { position: absolute; left: var(--gutter); top: 20px; display: flex; align-items: center; gap: 10px; font-size: 18px; font-variant-numeric: tabular-nums; color: var(--game); opacity: 0; transition: opacity .3s; }
+  #depth span { padding: 0 6px; background: var(--bar); }
+  #map { background: var(--bar); }
+  .deep #depth { opacity: 1; }
+  #map { position: relative; width: 96px; height: 54px; overflow: hidden; outline: 1px solid var(--panel-lit); }
+  #map canvas { width: 100%; height: 100%; display: block; }
+  #map i { position: absolute; border: 1.5px solid var(--lit); min-width: 6px; min-height: 6px; transform: translate(-50%, -50%); }
   /* Until Science Gothic arrives: Arial about as wide, so that few lines break differently afterwards. */
   @font-face { font-family: "Wide Arial"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); font-weight: 500; size-adjust: 140%; }
   @font-face { font-family: "Wide Arial"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); font-weight: 600; size-adjust: 166%; }
-  h1, h2, .figure { position: relative; font-family: "Science Gothic", "Wide Arial", sans-serif; line-height: 1.15; margin: 0; }
+  h1, h2 { position: relative; font-family: "Science Gothic", "Wide Arial", sans-serif; line-height: 1.15; margin: 0; }
   /* Headings: the trailer's logo, white with a tight green glow. */
   h1, h2 { --scan: 4px; font-weight: 500; font-stretch: 125%; letter-spacing: .08em; word-spacing: .07em; text-transform: uppercase; text-wrap: balance;
            color: #fff; text-shadow: 0 0 .08em #8ce870, 0 0 .18em #5fd63c, 0 0 .36em #3cb023; }
@@ -79,13 +89,6 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   :is(h1, h2)[data-text]::before { inset: -.35em -2em; padding: .35em 2em;
     text-shadow: 0 0 .3em #6fc957, -.35em 0 .3em #5fae4a99, .35em 0 .3em #5fae4a99, -.8em 0 .35em #7f9f7566, .8em 0 .35em #7f9f7566, -1.3em 0 .4em #7f927a40, 1.3em 0 .4em #7f927a40;
     -webkit-mask: repeating-linear-gradient(#000 0 calc(var(--scan) / 2), #0000 0 var(--scan)); mask: repeating-linear-gradient(#000 0 calc(var(--scan) / 2), #0000 0 var(--scan)); }
-  /* Numbers: the trailer's date, filled with a mesh of lines (npm run mesh). */
-  .figure { font-size: clamp(44px, 7.5vw, 88px); font-weight: 600; font-stretch: 125%; letter-spacing: .06em; margin: 28px 0 -.1em; padding-bottom: .1em;   /* room for a comma */
-            width: fit-content; color: transparent; background: #84a848 url(mesh.webp) var(--mesh, 0) 0 / auto 100%; -webkit-background-clip: text; background-clip: text; }
-  .figure[data-text]::before { text-shadow: 0 0 .03em #58a52c, 0 0 .08em #3d8f1c, 0 0 .18em #1f5a0d; }
-  .figure[data-text]::after { opacity: 0; color: #fff; text-shadow: 0 0 .05em #fff, 0 0 .14em #ffffff80; }
-  section:nth-of-type(2n) .figure { --mesh: 40%; }
-  section:nth-of-type(3n) .figure { --mesh: 85%; }
   .waiting { opacity: 0; }   /* not visibility, which would hide them from screen readers too */
   /* Headings are typed out in the game's pale green, the letter being typed in white, and then turn white (headings.js). */
   .typing { color: #cfc; }
@@ -100,28 +103,35 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   @keyframes glow { from { opacity: 0; } }
   /* Keeps the opening heading from showing before it is typed, but not for long if the script is late. */
   @media (scripting: enabled) and (prefers-reduced-motion: no-preference) { h1:not(.arrive, .passed) { animation: glow 0s 2s backwards; } }
-  /* Numbers appear in solid white, which gives way to the mesh. */
-  .figure.arrive::after { animation: settle .85s linear; }
-  @keyframes settle { 0%, 40% { opacity: 1; } }
-  @media (forced-colors: active) { .figure { color: CanvasText; background: none; } [data-text]::before, [data-text]::after { content: none; } }
+  @media (forced-colors: active) { [data-text]::before, [data-text]::after { content: none; } }
   p { margin: 16px 0 0; color: var(--game); }
   p, small, #play, #loading, #items { letter-spacing: -.017em; word-spacing: .045em; }
   a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
   p a:is(:hover, :focus-visible) { background: var(--bar); box-shadow: 0 0 0 4px var(--bar), 0 0 0 6px var(--panel-lit); outline: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-  header p, .figure + p { color: var(--note); text-shadow: 0 0 8px var(--note-glow); }
+  header p { color: var(--note); text-shadow: 0 0 8px var(--note-glow); }
   :focus-visible { outline: 2px solid var(--lit); outline-offset: 3px; }
-  header, footer { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--gutter) 48px; }
+  header { height: 100vh; height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--gutter) 64px; }
   header p { margin-top: 8px; }
-  @media (max-width: 480px) { header p { margin-bottom: 24px; } }      /* clear of the button */
-  section { max-width: calc(680px + 2 * var(--gutter)); margin: 0 auto; padding: 32vh var(--gutter); }
+  header .go { color: var(--lit); }
+  .go::after { content: ""; display: inline-block; width: .5em; height: .5em; margin-left: .6em; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-.2em) rotate(45deg); animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateY(.1em) rotate(45deg); } }
+  @media (prefers-reduced-motion: reduce) { .go::after { animation: none; } }
   section, header, footer { isolation: isolate; }   /* keeps ::before in front of the waveform */
-  /* The line that divides the game's menus: it fades in from one side. */
-  .behind { color: var(--game-dim); font-size: 18px; margin-top: 28px; padding-top: 14px; background: linear-gradient(90deg, rgb(255 255 255 / 0.65), transparent) top / 100% 1px no-repeat; }
-  .still .behind { display: none; }
-  .figure + p { margin-top: 4px; font-size: 19px; }
-  footer { padding-top: 60vh; }
-  footer p { max-width: 640px; }
-  footer small { font-size: 16px; color: var(--game-dim); max-width: 640px; margin-top: 20px; padding-right: 128px; }
+  section { height: calc(var(--long, 1.6) * 100vh); height: calc(var(--long, 1.6) * 100svh); }
+  /* A caption stays at the bottom while its part of the page passes. Until then it waits below
+     the screen, where screen readers still find it and headings.js holds back the typing. */
+  .cap { position: fixed; inset: auto 0 0; padding: 90px var(--gutter) max(40px, 5vh); pointer-events: none;
+         background: linear-gradient(transparent, rgb(0 0 0 / .72) 45%, rgb(0 0 0 / .88)); opacity: 0; transform: translateY(200vh); transition: opacity .25s, transform 0s .25s; }
+  .cap.on { opacity: 1; transform: none; transition: opacity .25s; }
+  .cap p { max-width: 30em; margin-top: 10px; min-height: 2.96em; }
+  @media (min-width: 900px) { .cap { inset: auto auto 0 0; padding-right: 160px; padding-bottom: 7vh; background: radial-gradient(ellipse at 0 100%, rgb(0 0 0 / .85), transparent 72%); } .cap p { max-width: 24em; } }
+  footer { min-height: 230vh; display: flex; flex-direction: column; justify-content: flex-end; }
+  footer div { padding: 120px var(--gutter) 40px; background: linear-gradient(transparent, rgb(0 0 0 / .78) 110px, rgb(0 0 0 / .9)); }
+  footer h2 { width: fit-content; }
+  footer p { max-width: 560px; margin-top: 10px; }
+  footer small { display: block; font-size: 15px; line-height: 1.4; color: var(--game-dim); max-width: 640px; margin-top: 16px; padding-right: 110px; }
+  /* Without the drawing, the captions are plain text one below the other. */
+  .still section { height: auto; padding: 8vh 0; } .still .cap { position: static; opacity: 1; transform: none; background: none; padding-block: 0; }
   /* A selected line in the game's menus: capitals on a black bar that ends in a slanted cut and a slash. */
   #play, #loading { position: relative; isolation: isolate; min-height: 44px; padding: 0 38px 0 18px; font: 500 21px/44px var(--text); font-variant-numeric: tabular-nums; text-transform: uppercase;
           color: var(--game); background: var(--panel); border: 0; border-radius: 0; cursor: pointer; }
@@ -129,7 +139,7 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
           clip-path: polygon(0 0, calc(100% - 12px) 0, calc(100% - 24px) 100%, 0 100%, 0 0, calc(100% - 7px) 0, 100% 0, calc(100% - 12px) 100%, calc(100% - 19px) 100%, calc(100% - 7px) 0); }
   #play:is(:hover, :focus-visible), #loading:is(:hover, :focus-visible) { background: var(--panel-lit); }
   #play { position: fixed; right: var(--gutter); bottom: 20px; }
-  #play[hidden] { display: none; }
+  #play[hidden], .diving #play { display: none; }
   /* The percentage, and under it, once tapped, what it is made of. */
   #downloads { position: fixed; z-index: 2; right: var(--gutter); top: 20px; color: var(--game); font: 500 18px/1 var(--text); font-variant-numeric: tabular-nums; }
   .still #downloads { display: none; }
@@ -141,414 +151,82 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   #items span { color: var(--game-dim); }
   #items i { width: 100%; height: 3px; background: linear-gradient(var(--game), var(--game)) 0 / var(--share) 100% no-repeat var(--bar); }
 </style>
-<noscript><style>#downloads { display: none; }</style></noscript>
+<noscript><style>#downloads { display: none; } section { height: auto !important; padding: 8vh 0; } .cap { position: static !important; opacity: 1 !important; transform: none !important; }</style></noscript>
 </head>
 <body>
 <!-- poster.jpg is the first frame of the animation: npm run still -->
-<div id="stage"><div id="picture" class="picture" role="img" aria-label="A glowing green waveform pulsing on a black background">
-  <img src="poster.jpg" alt="" fetchpriority="high">
-  <canvas id="c"></canvas>
-</div></div>
+<div id="stage">
+  <div id="picture" role="img" aria-label="A glowing green waveform pulsing on a black background">
+    <img src="poster.jpg" alt="" fetchpriority="high">
+    <canvas id="c"></canvas>
+  </div>
+  <canvas id="lens" aria-hidden="true"></canvas>
+  <svg id="ring" viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="M58 7C30 1 6 18 5 46c-1 30 20 49 47 48 28-1 45-22 43-49C93 20 74 5 44 11"/></svg>
+  <div id="edge" aria-hidden="true"><span class="tag fresh"></span><span class="tag old"></span><i class="far"></i></div>
+  <div id="depth" aria-hidden="true"><div id="map"><canvas width="192" height="108"></canvas><i></i></div><span></span></div>
+</div>
 <main>
   <header>
-    <h1>Nine seconds of 720p, redrawn in 4K</h1>
-    <p>Scroll to see how it was made</p>
+    <h1>How close can you look?</h1>
+    <p>Nine seconds of light, from a 2009 video game trailer.</p>
+    <p class="go">Scroll to go in</p>
   </header>
-  <section data-soft="1" data-zoom="2.2">
-    <h2>It starts with a teaser trailer</h2>
-    <p>From 0:12 to 0:21, the <a href="https://www.youtube.com/watch?v=iXEQTZEizaQ">Modern Warfare 2 teaser</a> shows a green waveform on black. The source is 720p, so the lines turn soft on a modern screen. The goal was to redraw them with code, sharp at any size.</p>
-    <div class="figure">270</div>
-    <p>distinct pictures, each held for two video frames</p>
-    <p class="behind">Behind this text: the re-creation up close, softened to about 720p.</p>
-  </section>
-  <section>
-    <h2>The sound isn't drawing the lines</h2>
-    <p>The obvious guess was an audio waveform. But no stretch of the soundtrack matched the shapes any better than audio from a different moment did. The sound only follows how busy the picture gets, so the lines had to come from the picture itself.</p>
-    <div class="figure">0.88</div>
-    <p>correlation between loudness and activity on screen</p>
-  </section>
-  <section data-glow="0" data-zoom="1.25" data-dim="0.5">
-    <h2>Every picture becomes a set of strands</h2>
-    <p>Each one is traced into curves with their own position, brightness and width. The computer redraws the picture from those curves, compares it with the original, and nudges the curves until the two agree.</p>
-    <div class="figure">300</div>
-    <p>strands in a typical picture</p>
-    <p class="behind">Behind this text: the strands on their own, before any light.</p>
-  </section>
-  <section>
-    <h2>Light is added up, not painted</h2>
-    <p>Strands add light wherever they cross, much like a long exposure. Green saturates first, then red, then blue. That's why a faint strand stays deep green while a bright crossing turns almost white.</p>
-    <div class="figure">0.97</div>
-    <p>similarity to the original in the lit areas (SSIM, where 1 is identical)</p>
-    <p class="behind">Behind this text: the same strands with their brightness, colour and glow.</p>
-  </section>
-  <section data-zoom="2.2">
-    <h2>Your browser is drawing it now</h2>
-    <p>There's no video file behind this text. Curves have no fixed resolution, so your graphics card draws the strands at a size that suits your screen, up to 4K.</p>
-    <div class="figure">220,000</div>
-    <p>points of light in the heaviest pictures</p>
-    <p class="behind">Behind this text: the same close-up as at the start, without the softening.</p>
-  </section>
-  <section data-zoom="2.2">
-    <h2>Check it against the original</h2>
-    <p>Keep scrolling, and a tall window onto the teaser's own footage moves across from left to right. Both keep playing in step, so you can follow each line across the edges.</p>
-  </section>
-  <div class="compare" data-zoom="2.2" data-dim="1">
-    <div class="track"><div class="pane">
-      <div class="hole"><div class="screen"><div class="picture">
-        <canvas id="clip" width="1280" height="720" role="img" aria-label="The original teaser footage"></canvas>
-      </div></div></div>
-      <p class="tag original">Original<span> footage</span>, 720p</p>
-      <p class="tag before">Redrawn<span> by your browser</span></p>
-      <p class="tag after" aria-hidden="true">Redrawn<span> by your browser</span></p>
-    </div></div>
-  </div>
-  <section>
-    <h2>It copies the look, not the recipe</h2>
-    <p>The curves reproduce what each picture shows. They don't explain the code that first made it: how the strands move, how they interact, or where the ghostly shapes come from. That part is still open.</p>
-  </section>
-  <footer>
-    <h2>See every line</h2>
-    <p><a href="webgl2/?scale=4&amp;autoplay=1">Open the player in 4K</a> to step through it frame by frame, or <a href="https://github.com/ekohilas/mw2-waveform">read the code</a>.</p>
-    <small>Unofficial fan project, not affiliated with or endorsed by Activision or Infinity Ward. Modern Warfare is a trademark of Activision, and the original footage belongs to Activision.</small>
-  </footer>
+  <section style="--long: 1.9"><div class="cap">
+    <h2>Up close, it falls apart</h2>
+    <p>A small, squashed video is all we have. Enlarging it only makes the blur bigger.</p>
+  </div></section>
+  <section><div class="cap">
+    <h2>So trace every line</h2>
+    <p>Hundreds of them tangle in this one picture. There are 270 pictures, and no recipe came with them.</p>
+  </div></section>
+  <section style="--long: 1.8"><div class="cap">
+    <h2>The perfect copy</h2>
+    <p>The computer&rsquo;s first try scored 98 out of 100. Up close, it&rsquo;s a scribble.</p>
+  </div></section>
+  <section style="--long: 1.8"><div class="cap">
+    <h2>The eye overruled the score</h2>
+    <p>The smooth lines scored lower. A person chose them anyway.</p>
+  </div></section>
+  <section style="--long: 1.8"><div class="cap">
+    <h2>Then it was too soft</h2>
+    <p>The goal wasn&rsquo;t a bigger copy. It was the picture as if it had been made sharp.</p>
+  </div></section>
+  <section style="--long: 2.1"><div class="cap">
+    <h2>Then someone saw stains</h2>
+    <p>A person circled the brown. A test showed that squeezing a video can stain a plain green line like this. So ours is green.</p>
+  </div></section>
+  <section><div class="cap">
+    <h2>The video ends here</h2>
+    <p>These squares are its pixels. There is nothing smaller inside.</p>
+  </div></section>
+  <section style="--long: 1.9"><div class="cap">
+    <h2>The line goes on</h2>
+    <p>It&rsquo;s a curve steered by <span class="points">a few dozen</span> points. No pixels, so it never runs out.</p>
+  </div></section>
+  <section><div class="cap">
+    <h2>Give it light</h2>
+    <p>First a thin core, then a glow.</p>
+  </div></section>
+  <section style="--long: 1.9"><div class="cap">
+    <h2>Now <span class="lines">483</span> times</h2>
+    <p>Then the next picture, and the next. 270 in all.</p>
+  </div></section>
+  <section style="--long: 1.9"><div class="cap">
+    <h2>Same spot, same moment</h2>
+    <p>The video we started from, passing over the lines drawn from it.</p>
+  </div></section>
+  <footer><div>
+    <h2>Nine seconds, sharp</h2>
+    <p>No video is playing. Your screen is drawing every line, right now.</p>
+    <p><a href="webgl2/?scale=4&amp;autoplay=1">Play it in 4K</a> or <a href="https://github.com/ekohilas/mw2-waveform">read the code</a>.</p>
+    <small>It copies the look; how the lines were first made is still unknown. Unofficial fan project, not affiliated with or endorsed by Activision or Infinity Ward. The <a href="https://www.youtube.com/watch?v=iXEQTZEizaQ">original footage</a> and Modern Warfare belong to Activision.</small>
+  </div></footer>
 </main>
 <details id="downloads">
   <summary id="loading">Loading 0%</summary>
   <ul id="items"></ul>
 </details>
 <button id="play" hidden>Pause</button>
-<script type="module">
-import { loadPack, decodeFrame, contentIndex } from './webgl2/pack.js';
-import { TraceRenderer } from './webgl2/renderer.js';
-import { stageFrame, cropFrame } from './stages.js';
-import { loadFootage } from './footage.js';
-import { items, addItem, updateItem, removeItem, percent, amount, changes } from './loading.js';
-
-const FPS = 60000 / 1001, LAST = 539;
-const FIRST = 30;                                // frames to download before playing starts: then it arrives faster than it plays, from 3 Mbit/s on
-const GAP = 0.8;                                 // brightness of the waveform between two texts, where the stage changes
-const SLOW_MS = 24, VERY_SLOW_MS = 32;           // draw smaller when ticks take longer than this on average, twice in a row or once,
-const SAMPLE_MS = 700, WARM_UP = 5;              // measured over this long, after this many ticks at a new size
-const $ = (id) => document.getElementById(id);
-let canvas = $('c');
-const stage = $('stage'), pictures = document.querySelectorAll('.picture'), button = $('play');
-const compare = document.querySelector('.compare'), track = compare.querySelector('.track'), pane = track.querySelector('.pane');
-const clipScreen = pane.querySelector('.screen'), besides = pane.querySelector('.before');
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
-const smooth = (t) => t * t * (3 - 2 * t);
-
-// What each screen shows: data-glow and data-soft (stages.js),
-// data-zoom, and data-dim, the brightness behind the text. The rest show the
-// finished picture.
-const FINISHED = { glow: 1, zoom: 1, soft: 0, dim: 0.28 };
-const screens = [...document.querySelectorAll('header, section, .compare, footer')].map((el) => {
-  const look = { ...FINISHED };
-  for (const k in look) if (el.dataset[k]) look[k] = +el.dataset[k];
-  if (calm) look.zoom = 1;
-  look.fit = el.tagName === 'HEADER';
-  look.gap = el === compare ? 1 : GAP;
-  return { el, look };
-});
-let view = { ...FINISHED };
-
-/** Screen px per px of the 960x540 picture when it covers the screen. */
-const cover = () => Math.max(innerWidth / 960, stage.clientHeight / 540);
-/** The opening screen shows the picture's whole width on a phone held upright. */
-const zoomOf = (look) => (look.fit && innerWidth < innerHeight ? innerWidth / 960 / cover() : look.zoom);
-let redraw = () => {}, clipReady = false;
-
-const loading = $('loading'), downloads = $('downloads');
-/** One line per download: its name, how much has arrived, and a bar. */
-function listItems() {
-  $('items').replaceChildren(...items.map((item) => {
-    const line = document.createElement('li'), size = document.createElement('span'), bar = document.createElement('i');
-    size.textContent = amount(item);
-    const share = item.state === 'done' ? 1 : item.total ? item.loaded / item.total : 0;
-    bar.style.setProperty('--share', `${100 * share}%`);
-    line.append(item.name, size, bar);
-    return line;
-  }));
-}
-/** Once all is loaded, only a list that is open stays, until it is closed. */
-const tidy = () => { downloads.hidden = percent() === 100 && !downloads.open; };
-downloads.addEventListener('toggle', tidy);
-changes.addEventListener('change', () => {
-  const text = `Loading ${percent()}%`;
-  if (loading.textContent !== text) loading.textContent = text;
-  listItems();
-  tidy();
-});
-const traces = addItem('Waveform lines'), original = addItem('Original clip', 2_910_644);   // web/original.mp4: added now, so that the percentage doesn't drop later
-
-/** Place the view between the two screens around the middle of the window. */
-function onScroll() {
-  const h = innerHeight, mid = h / 2;
-  const at = screens.map(({ el }) => {
-    const { top, bottom } = el.getBoundingClientRect();
-    // The view holds still for as long as the window onto the clip takes to pass.
-    return el === compare ? Math.min(Math.max(mid, top + mid), bottom - mid) : (top + bottom) / 2;
-  });
-  let i = 0;
-  while (i < at.length - 2 && at[i + 1] < mid) i++;
-  const t = smooth(clamp01(((mid - at[i]) / (at[i + 1] - at[i]) - 0.25) / 0.5));
-  const a = screens[i].look, b = screens[i + 1].look;
-  for (const k in view) view[k] = Math.round((a[k] + (b[k] - a[k]) * t) * 100) / 100;
-
-  const from = zoomOf(a), to = zoomOf(b);
-  view.zoom = calm ? (t < 0.5 ? from : to) : from + (to - from) * t;
-
-  // Dimmed while a text is near the middle, where the waveform is.
-  let clear = Infinity;
-  for (const { el } of screens) {
-    if (el.tagName !== 'SECTION') continue;
-    const top = el.firstElementChild.getBoundingClientRect().top, bottom = [...el.querySelectorAll(':scope > :not(.behind)')].pop().getBoundingClientRect().bottom;
-    clear = Math.min(clear, Math.max(top - mid, mid - bottom) / h);
-  }
-  const between = i > 0 && i < screens.length - 2 ? a.gap + (b.gap - a.gap) * t : 1;
-  stage.style.opacity = view.dim + (between - view.dim) * smooth(clamp01((clear - 0.06) / 0.2));
-  clipScreen.style.opacity = stage.style.opacity;
-  for (const p of pictures) {
-    p.classList.add('placed');
-    p.style.transform = `translate(-50%, -50%) scale(${view.zoom})`;
-  }
-  moveWindow();
-  redraw();
-}
-/** Move the window onto the clip from the left to the right, between the texts above and below. */
-function moveWindow() {
-  const h = innerHeight, { top, height } = compare.getBoundingClientRect(), start = 0.32 * h;
-  const share = (start - top) / (height - h + 2 * start), across = stage.clientWidth;
-  track.style.visibility = clipReady ? 'visible' : '';   // from then on it waits outside the screen, which is smoother than appearing
-  const outside = pane.offsetWidth + besides.offsetWidth + 24;   // with its labels
-  const x = Math.round(-outside + (across + outside + besides.offsetWidth + 24) * clamp01(share));
-  pane.style.transform = `translateX(${x}px)`;
-  clipScreen.style.width = `${across}px`;
-  clipScreen.style.transform = `translateX(${-x}px)`;
-}
-addEventListener('scroll', onScroll, { passive: true });
-addEventListener('resize', onScroll);
-onScroll();
-
-/** The smallest render scale (x 960, at most 4K) that is sharp on this screen at the current zoom. */
-function fittingScale() {
-  const zoom = view.soft > 0 ? 1 : view.zoom;    // a softened picture needs no more than the screen does
-  return Math.min(4, Math.ceil(960 * cover() * devicePixelRatio * zoom / 1100));
-}
-
-/** Half the width of the picture that is on screen, in 960x540 px. */
-const halfShown = (zoom) => innerWidth / 2 / (cover() * zoom);
-/** The same in steps of 20, plus room for the glow. */
-function halfWidth(zoom) {
-  return Math.min(480, Math.ceil(halfShown(zoom) / 20) * 20 + 40);
-}
-
-async function start() {
-  let renderer = new TraceRenderer(canvas);
-  // The largest scale to draw at. A phone held upright shows a slice of the
-  // picture, so it can draw that in 4K, but the whole picture only in 1080p.
-  const most = { whole: matchMedia('(pointer: coarse)').matches ? 2 : 4, slice: 4 };
-  const settled = {};                            // parts that a smaller size doesn't speed up
-  let part = 'whole', first = null;              // first: { scale, ms } when it was first too slow
-  let scale = 0, pack = null, playing = !calm, queued = false;
-  let moving = false, shown = null, ready = null;   // pictures, see wanted(): on screen, and prepared for the next change
-  let frame = 0, last = 0, clock = 0, direction = 1, ticks = -WARM_UP, spent = 0, slow = 0;
-
-  const has = (i) => pack && pack.has(contentIndex(Math.min(LAST, i)));
-  /** The picture to draw for output frame i in the current view. */
-  function wanted(i) {
-    const slice = 2 * halfWidth(1), sliced = view.zoom >= 1 && slice < 720;
-    const part = sliced ? 'slice' : 'whole';
-    return { c: contentIndex(i), part, width: sliced ? slice : 960, scale: Math.min(most[part], fittingScale()),
-      half: halfWidth(view.zoom), glow: view.glow, soft: view.soft };
-  }
-  const same = (a, b) => a && Object.keys(b).every((k) => a[k] === b[k]);
-  /** Whether a picture is wide enough for the current zoom, with most of the room for the glow. */
-  const covers = (p) => Math.min(p.half, p.width / 2) >= Math.min(480, halfShown(view.zoom) + 24);
-
-  function prepare(p) {
-    renderer.setScale(p.scale, p.width);
-    renderer.prepare(cropFrame(stageFrame(decodeFrame(pack, p.c), p), 480 - p.half - 1, 480 + p.half + 1));
-    ready = p;
-  }
-  function present() {
-    const p = ready;
-    ready = null;
-    if (!shown || p.scale !== shown.scale || p.width !== shown.width) {
-      canvas.style.width = `${p.width / 9.6}%`;
-      if (p.part !== part) { first = null; slow = 0; }
-      part = p.part;
-      scale = p.scale;
-      restartTiming();
-    }
-    renderer.present();
-    if (!shown) { document.body.classList.add('drawn'); performance.mark('first picture'); renderer.warmUp(); }
-    shown = p;
-    showClip();
-  }
-  /** Draw the current picture at once, if it isn't on screen yet. */
-  function show() {
-    const p = wanted(frame);
-    if (!renderer || !has(frame) || same(shown, p)) return;
-    prepare(p);
-    present();
-  }
-  /**
-   * While playing. A picture stays for two screen updates, and drawing one can
-   * take longer than one update. So the first half of the work is done an update
-   * early, when there is nothing else to draw. The view may change in between: a
-   * picture is only drawn again for that when it is too narrow.
-   */
-  function play() {
-    if (!renderer || !has(frame)) return;
-    const p = wanted(frame);
-    if (shown && shown.c === p.c && covers(shown)) {
-      const next = upcoming();
-      if (!ready && has(next)) prepare(wanted(next));
-      return;
-    }
-    if (!ready || ready.c !== p.c || !covers(ready)) prepare(p);
-    present();
-  }
-  /** The output frame at which the next picture is due. The last picture lasts one frame, the first one three. */
-  function upcoming() {
-    const next = contentIndex(frame) + direction * 2;
-    return next > LAST ? 0 : Math.max(0, next);
-  }
-  const restartTiming = () => { ticks = -WARM_UP; spent = 0; };
-  /** Draw smaller while ticks are slow. */
-  function adjust(ms) {
-    slow = ms > SLOW_MS ? slow + 1 : 0;
-    if (settled[part] || !slow || (slow < 2 && ms <= VERY_SLOW_MS)) return;   // one hiccup isn't a slow phone
-    slow = 0;
-    first ??= { scale, ms };
-    if (scale > 1) most[part] = scale - 1;
-    else if (first.scale > 1 && ms > 0.8 * first.ms) {
-      // Size made no difference, as when a phone saves power at 30 ticks a second.
-      most[part] = first.scale;
-      settled[part] = true;
-    }
-  }
-  // Playback redraws by itself; a paused picture follows the scroll.
-  redraw = () => {
-    if (playing || queued) return;
-    queued = true;
-    requestAnimationFrame(() => { queued = false; show(); });
-  };
-  // The window onto the original clip shows the drawing's own picture, whenever
-  // that changes. Content c is drawing (c - 1) / 2 of the clip (reference/README.md).
-  let footage = null, near = false;
-  function showClip() {
-    if (footage && near && shown) footage.show((shown.c - 1) / 2);
-  }
-  new IntersectionObserver(([e]) => {
-    near = e.isIntersecting;
-    showClip();
-  }, { rootMargin: '60% 0px' }).observe(compare);
-
-  /** Move the clock by dt ms. False until there is enough to play. */
-  function advance(dt) {
-    if (has(LAST)) {
-      direction = 1;
-      clock = (clock + dt) % ((LAST + 1) / FPS * 1000);
-    } else {
-      // Still downloading: play what has arrived back and forth, so that a slow
-      // connection shortens the clip instead of slowing it down.
-      if (!has(FIRST)) return false;
-      const next = clock + direction * dt;
-      if (next < 0) direction = 1;
-      else if (!has(Math.floor(next * FPS / 1000))) direction = -1;
-      else clock = next;
-    }
-    frame = Math.floor(clock * FPS / 1000);
-    return true;
-  }
-  function tick(now) {
-    if (!playing) return;
-    requestAnimationFrame(tick);
-    const dt = now - last;
-    last = now;
-    if (!advance(Math.min(dt, 1000))) return;
-    if (!moving) { moving = true; performance.mark('playing'); }     // read by tests/phone
-    if (++ticks > 0) spent += dt;
-    if (spent > SAMPLE_MS && ticks >= 5) {
-      adjust(spent / ticks);
-      restartTiming();
-    }
-    play();
-  }
-  function setPlaying(p) {
-    playing = p;
-    button.textContent = p ? 'Pause' : 'Play';
-    if (p) { last = performance.now(); restartTiming(); requestAnimationFrame(tick); }
-    else redraw();                               // the last picture may be from just before a scroll
-  }
-  button.onclick = () => setPlaying(!playing);
-  document.addEventListener('visibilitychange', () => { last = performance.now(); restartTiming(); });
-
-  // Phones can take the graphics context away when memory runs short. Carry on
-  // at a lower resolution with a new canvas, since the old one may never recover.
-  let losses = 0;
-  function onLost() {
-    renderer = null;
-    const fresh = canvas.cloneNode();
-    canvas.replaceWith(fresh);
-    canvas = fresh;
-    setTimeout(() => {
-      try {
-        if (++losses > 3) throw new Error('graphics context lost too often');
-        for (const p in most) most[p] = Math.max(1, Math.min(most[p], scale) - 1);
-        renderer = new TraceRenderer(canvas);
-        canvas.addEventListener('webglcontextlost', onLost, { once: true });
-        shown = ready = null;
-        show();
-      } catch (e) { setPlaying(false); showStill(e); }
-    }, 300);
-  }
-  canvas.addEventListener('webglcontextlost', onLost, { once: true });
-
-  pack = await loadPack(window.tracesResponse, (p) => {
-    pack = p;
-    updateItem(traces, { state: 'loading', loaded: Math.round(p.progress * p.size), total: p.size });
-    if (!shown) show();
-  }, window.tracesWorker);
-  button.hidden = false;
-  setPlaying(playing);
-  await pack.whole;
-  updateItem(traces, { state: 'done' });
-  if (!compare.isConnected) return;
-  // Only now, so that the clip doesn't hold up the page's own download.
-  try {
-    footage = await loadFootage('original.mp4', $('clip'), {
-      onProgress: (loaded) => updateItem(original, { state: 'loading', loaded }),
-      onFirst: () => { clipReady = true; moveWindow(); },
-      onFail: leaveOutClip,
-    });
-    updateItem(original, { state: 'done' });
-    // Start the decoder now, and not when the window comes in.
-    footage.show((contentIndex(frame) - 1) / 2);
-  } catch (e) { console.error(e); leaveOutClip(); }
-}
-
-/** Leave out the window onto the clip, and the text before it. */
-function leaveOutClip() {
-  const i = screens.findIndex(({ el }) => el === compare);
-  if (i > 0) screens.splice(i - 1, 2).forEach(({ el }) => el.remove());
-  removeItem(original);
-  onScroll();
-}
-if (!('VideoDecoder' in window)) leaveOutClip();
-
-// Without WebGL2 or the traces, the story still reads over a still picture.
-function showStill(e) {
-  console.error(e);
-  updateItem(traces, { state: 'failed' });
-  document.body.classList.remove('drawn');
-  document.body.classList.add('still');
-  button.hidden = true;
-  leaveOutClip();                                // nothing to compare the original with
-}
-start().catch(showStill);
-</script>
+<script type="module" src="dive.js"></script>
 </body>
 </html>
