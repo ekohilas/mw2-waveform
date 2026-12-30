@@ -47,7 +47,7 @@ BRIGHT_CELL = 12    # trace px per cell of the brightness
 BRIGHT_MAX = 1.5    # largest change of it, in factors of two
 BRIGHT_JUMP, BRIGHT_ANY = 8.0, 4.0     # prices of a jump between its cells, and of any change
 HUE = 12.0          # weight of the hue, against 4 for the difference in light
-FORM = 1.0          # weight of the structure of the brightness (SSIM), or faint glow gets lost for the sake of the hue
+FORM = 3.0          # weight of the structure of the brightness (SSIM), or faint glow gets lost for the sake of the hue
 LAYOUT = 4.0        # weight of the average colour of S.LOW px cells
 SMOOTH, SMALL = 0.8, 0.15       # prices of a jump between cells, and of any tint at all. At 0.3, specks of the
                                # clip's compression showed as pink and orange spots in 4K
