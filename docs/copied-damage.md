@@ -22,7 +22,7 @@ some of it back, because each was judged by how close it came to the clip.
    the result is from the original: brightness, and colour at several sizes.
 2. `tidy.py` runs after `relight.py`.
    * It keeps a piece of a fine line only where the clip is brighter than on both sides of the
-     line, by more than a share of that noise. So nets and rays stay.
+     line, by more than a share of that noise. So nets and rays stay. Soft, wide strokes always stay (see below).
    * It measures the outline of thick strokes in the clip, smooths their middle line and their
      width, and draws each as a bundle of parallel lines. A stroke is only replaced if the pile
      was at least 3 levels from the clip, and if the bundle isn't much further from it or more dented.
@@ -70,12 +70,38 @@ levels of Cb and Cr, for two sets of drawings, 34 of each:
 
 The likeness test rose from 0.9803 to 0.9813, only through colour. The lines didn't move. The table above is from before this.
 
+## After that: glows and nets back
+
+`tidy.py`'s test for whiskers also threw away
+
+* **soft glows.** Some of the "fine lines" are wide, soft strokes that lie side by side and make up a glow, as
+  at 6.8 s. None of them stands out from its neighbours, so all were cut. They can't show as whiskers, so
+  strokes wider than `SOFT` now stay. This is most of the gain.
+* **real net lines**, where the next line lies where the test looked for the dark side. It now takes the darkest of
+  four distances. A line must stand out clearly somewhere, and goes on for as long as it stands out a little.
+
+The second rule was tested on lines that are known: 12 drawings were compressed like the clip, `detail.py`'s search
+was run on the result, and each line it found was compared with the drawing. The old test kept 77 % of the
+length of the real lines and 11 % of the false ones, the new one 83 % and 15 %. For each px of false line
+that comes back, about 4 px of real ones do. The test counts only lines that had passed the old test, so it says little about the faintest.
+
+`recolour.py` also dimmed faint glows for the sake of their hue. The weight of the brightness (`FORM`) is 3 now, was 1.
+
+Results. Measured on every third drawing, except the likeness test and the download:
+
+| | before `tidy.py` | first `tidy.py`, broad colours back | now | clip |
+|---|---|---|---|---|
+| likeness test | 0.9837 | 0.9813 | 0.9821 | 1 |
+| structure of the brightness (its SSIM part) | 0.973 | 0.968 | 0.972 | 1 |
+| streaks where the clip is plain, levels (another measure than above) | 1.25 | 1.18 | 1.16 | |
+| length of fine lines per drawing, px of 960 | 9,960 | 5,320 | 7,460 | |
+| download | 5.07 MB | 4.21 MB | 4.48 MB | |
+
 ## What it still gets wrong
 
 * The encoder is x264, not the one that made the clip, so the noise is an estimate.
 * A faint line that compression could explain is dropped, also when it was real. Some net lines
-  got shorter.
-* Some faint glows are weaker, such as the one above the lines at 6.8 s.
+  are shorter than in the clip.
 * Colour differences along a thin line are evened out too when they are as small as the noise.
 * Two thick strokes that touch are measured as one. If that goes wrong the pile stays.
 * Every drawing is still fitted on its own.

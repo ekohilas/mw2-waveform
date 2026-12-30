@@ -49,11 +49,13 @@ from tools.trace.fit import CONTENT, isp  # noqa: E402
 
 # Lengths here are in clip px (1280x720) unless they say otherwise.
 # --- fine lines
-SIDE = 2.2          # how far from a line its sides are looked at
+SIDES = 1.6, 2.2, 3.0, 3.8      # how far from a line its sides are looked at. The darkest counts, or the next line of a net would
 ALONG = 3.5         # sigma of the averaging along the line
-STAND_OUT = 0.2, 0.5       # a line must beat both sides by this share of the noise, plus this many levels
-BRIDGE = 10         # a shorter stretch that doesn't stand out is kept, if the line goes on after it
+STAND_OUT, GO_ON = 0.9, 0.1     # a line must somewhere beat both sides by this share of the noise, and goes on while it beats them by that
+OVER = 0.5          # plus this many levels
+BRIDGE = 20         # a shorter stretch that doesn't stand out is kept, if the line goes on after it
 JOIN = 5            # px that a kept stretch goes on at both ends
+SOFT = 0.8          # a line wider than this (0..2) is part of a glow, not a line, and stays: it can't show as a whisker
 # --- thick strokes
 ZOOM = 2            # the outline is measured at twice the clip's size
 THICK, THIN = 5.0, 3.0         # half-width that a stroke must reach somewhere, and must keep
@@ -95,15 +97,20 @@ def across(x, y):
 
 # ------------------------------------------------------------------ fine lines
 def stands_out(luma, noise, x, y):
-    """For points 1 px apart: is the clip brighter here than on both sides of the line?"""
+    """For points 1 px apart: is the clip brighter here than on both sides of the line? A stretch counts if some
+    of it clearly is: most of a net's faint lines is close to the noise, but they go on for longer than noise does."""
     nx, ny = across(x, y)
     k = np.exp(-np.arange(-8, 9) ** 2 / 2 / ALONG ** 2)
     count = np.convolve(np.ones(len(x)), k, "full")[8:-8]
     mean = lambda v: np.convolve(v, k, "full")[8:-8] / count
-    at = lambda o: sample(luma, x + o * nx, y + o * ny)
-    middle = np.max([mean(at(o)) for o in (-0.7, 0, 0.7)], 0)
-    sides = [mean(np.minimum(at(s * SIDE), at(s * (SIDE + 0.8)))) for s in (-1, 1)]
-    return middle - np.maximum(*sides) > STAND_OUT[0] * mean(sample(noise, x, y)) + STAND_OUT[1]
+    at = lambda o: mean(sample(luma, x + o * nx, y + o * ny))
+    middle = np.max([at(o) for o in (-0.7, 0, 0.7)], 0)
+    sides = [np.min([at(s * o) for o in SIDES], 0) for s in (-1, 1)]
+    lead, noise = middle - np.maximum(*sides) - OVER, mean(sample(noise, x, y))
+    clear, on = lead > STAND_OUT * noise, lead > GO_ON * noise
+    for r in np.split(np.arange(len(on)), np.nonzero(np.diff(on))[0] + 1):
+        on[r] &= clear[r].any()
+    return on
 
 
 def real_parts(strand, luma, noise, strokes):
@@ -115,7 +122,7 @@ def real_parts(strand, luma, noise, strokes):
     t = np.arange(0, s[-1], 1.0)
     p = np.stack([np.interp(t, s, q) for q in v.T], 1)
     x, y = ((p[:, i] + 0.5) * S.CLIP - 0.5 for i in (0, 1))
-    on = stands_out(luma, noise, x, y) & (sample(strokes, x, y) < 0.5)
+    on = (stands_out(luma, noise, x, y) | (p[:, 3] > SOFT)) & (sample(strokes, x, y) < 0.5)
     runs = np.split(np.arange(len(on)), np.nonzero(np.diff(on))[0] + 1)
     for r in runs[1:-1]:
         if not on[r[0]] and len(r) < BRIDGE:

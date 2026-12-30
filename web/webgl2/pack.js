@@ -176,6 +176,23 @@ function pairTint(planes, scale) {
   return out;
 }
 
+const shorts = new Map();
+/** For each of m vertices of a curve with n <= 6 control points: the weights of the 4 that it is made of, and the first one's number. */
+function shortWeights(n, m) {
+  let w = shorts.get(n * 65536 + m);
+  if (!w) {
+    w = new Float64Array(5 * m);
+    for (let r = 0; r < m; r++) {
+      const s = r * ((n - 3) / (m - 1)), j = Math.min(s | 0, n - 4);
+      weights(s, j, n);
+      w.set(W, 5 * r);
+      w[5 * r + 4] = j;
+    }
+    shorts.set(n * 65536 + m, w);
+  }
+  return w;
+}
+
 function decodeCurves({ meta }, fr) {
   const { n, lens, m, skip, x: cx, y: cy, b: cb, u: cu, haze, tint } = fr.data, S = n.length;
   const total = lens.reduce((a, v) => a + v, 0);
@@ -189,6 +206,17 @@ function decodeCurves({ meta }, fr) {
       }
       continue;
     }
+    if (n[k] <= 6) {                             // most fine lines, in a few combinations of n and m
+      const w = shortWeights(n[k], m[k]);
+      for (let r = 5 * skip[k], end = r + 5 * lens[k]; r < end; r += 5, i++) {
+        const p = c + w[r + 4], w0 = w[r], w1 = w[r + 1], w2 = w[r + 2], w3 = w[r + 3];
+        x[i] = (w0 * cx[p] + w1 * cx[p + 1] + w2 * cx[p + 2] + w3 * cx[p + 3]) * pos - off;
+        y[i] = (w0 * cy[p] + w1 * cy[p + 1] + w2 * cy[p + 2] + w3 * cy[p + 3]) * pos - off;
+        b[i] = (w0 * cb[p] + w1 * cb[p + 1] + w2 * cb[p + 2] + w3 * cb[p + 3]) * light;
+        u[i] = (w0 * cu[p] + w1 * cu[p + 1] + w2 * cu[p + 2] + w3 * cu[p + 3]) * width;
+      }
+      continue;
+    }
     const step = (n[k] - 3) / (m[k] - 1), last = n[k] - 4;
     for (let r = skip[k], end = r + lens[k]; r < end; r++, i++) {
       const s = r * step, j = Math.min(s | 0, last), p = c + j;
@@ -197,15 +225,12 @@ function decodeCurves({ meta }, fr) {
         const t = s - j, q = 1 - t;
         w0 = q * q * q / 6; w3 = t * t * t / 6;
         w1 = 2 / 3 - t * t * (1 - t / 2); w2 = 1 - w0 - w1 - w3;
-      } else if (n[k] > 6) {                     // the first two spans, and the last two mirrored
+      } else {                                   // the first two spans, and the last two mirrored
         const back = j > 1, i0 = back ? last - j : j, t = back ? j + 1 - s : s - j, q = 1 - t, t2 = t * t, t3 = t2 * t;
         if (i0) { w0 = q * q * q / 4; w2 = (1 + 3 * t + 3 * t2 - 3 * t3) / 6; } else { w0 = q * q * q; w2 = 1.5 * t2 - 11 / 12 * t3; }
         w3 = t3 / 6;
         w1 = 1 - w0 - w2 - w3;
         if (back) { let v = w0; w0 = w3; w3 = v; v = w1; w1 = w2; w2 = v; }
-      } else {
-        weights(s, j, n[k]);
-        w0 = W[0]; w1 = W[1]; w2 = W[2]; w3 = W[3];
       }
       x[i] = (w0 * cx[p] + w1 * cx[p + 1] + w2 * cx[p + 2] + w3 * cx[p + 3]) * pos - off;
       y[i] = (w0 * cy[p] + w1 * cy[p + 1] + w2 * cy[p + 2] + w3 * cy[p + 3]) * pos - off;

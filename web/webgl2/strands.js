@@ -2,7 +2,7 @@
 // pchip_slopes() and the sample counts of sample_strands() in src/traces.py).
 //
 // The CPU only does O(vertices) work per content frame: PCHIP tangents and
-// the number of samples n of each segment (ceil(1.3 * chord / sampleStep)).
+// the number of samples n of each segment (ceil(1.3 * chord / sampleStep), fewer where the line is soft).
 // The vertex shader evaluates the samples themselves (one point per sample,
 // found from gl_VertexID through a coarse index plus a short binary search).
 
@@ -22,6 +22,9 @@ function table(Type, name, n) {
  */
 const sampleStep = (scale) => 0.5 * Math.sqrt(Math.max(scale, 1));
 
+/** The same where a line is soft (u of 1 or more). Its sigma there is 1.37 trace px or more, which hides a ripple from wider steps. */
+const softStep = (scale) => 0.7 * Math.max(scale, 1) ** 0.75;
+
 /**
  * Vertex table (x, y, d, b | u) and segment table (sample start, first vertex),
  * in TEX_W-wide rows. The segment table has a sentinel entry whose
@@ -30,7 +33,7 @@ const sampleStep = (scale) => 0.5 * Math.sqrt(Math.max(scale, 1));
  * tables are only good until the next call.
  */
 export function buildSegments(fr, scale, step = sampleStep(scale)) {
-  const { x, y, b, u, lens } = fr;
+  const { x, y, b, u, lens } = fr, soft = Math.max(step, softStep(scale));
   const nv = x.length, vRows = Math.max(1, Math.ceil(nv / TEX_W)), vSize = vRows * TEX_W;
   const vert = table(Float32Array, 'vert', vSize * 4), vertU = table(Float32Array, 'vertU', vSize);
   vertU.set(u);
@@ -49,7 +52,7 @@ export function buildSegments(fr, scale, step = sampleStep(scale)) {
       if (j < last) {
         const xb = x[j + 1], yb = y[j + 1], h = xb - xa, dy = yb - ya, next = dy / (h > 1e-3 ? h : 1e-3);
         const chord = Math.fround(Math.sqrt(h * h + dy * dy) * scale);
-        const n = Math.ceil(Math.fround(chord * 1.3) / step);
+        const n = Math.ceil(Math.fround(chord * 1.3) / (u[j] >= 1 && u[j + 1] >= 1 ? soft : step));
         seg[q++] = total;
         seg[q++] = j;
         total += n < 1 ? 1 : n > 4096 ? 4096 : n;
