@@ -12,9 +12,10 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript' };
 
-/** Static server for a checkout's root. Returns { url, close }. */
-export async function serve(root = ROOT) {
+/** Static server for a checkout's root. Returns { url, close }. `special` may answer a request itself, and then returns true. */
+export async function serve(root = ROOT, special = () => false) {
   const server = http.createServer((req, res) => {
+    if (special(req, res)) return;
     const p = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     const st = p.startsWith(root + path.sep) && fs.statSync(p, { throwIfNoEntry: false });
     if (!st || !st.isFile()) { res.writeHead(404); return res.end(); }

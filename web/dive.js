@@ -5,6 +5,7 @@
 // on one drawing, which lens.js draws at any depth; before and after, the player's own
 // renderer plays the animation.
 import { loadPack, decodeFrame, contentIndex } from './webgl2/pack.js';
+import { download } from './webgl2/download.js';
 import { TraceRenderer } from './webgl2/renderer.js';
 import { Lens, loadVersions, clipPicture } from './lens.js';
 import { readMp4 } from './footage.js';
@@ -110,20 +111,20 @@ function listItems() {
 const tidy = () => { downloads.hidden = percent() === 100 && !downloads.open; };
 downloads.addEventListener('toggle', tidy);
 changes.addEventListener('change', () => {
-  const text = `Loading ${percent()}%`;
+  const text = items.some((i) => i.state === 'failed') ? 'Loading stopped' : `Loading ${percent()}%`;
   if (loading.textContent !== text) loading.textContent = text;
   listItems();
   tidy();
 });
 const traces = addItem('Waveform lines'), earlier = addItem('Earlier versions', 132505), original = addItem('Original clip', 2_910_644);
 
-async function download(url, item) {
-  const res = await fetch(url, { priority: 'low' });
-  if (!res.ok) throw new Error(`fetch ${res.url}: ${res.status}`);
-  const chunks = [], reader = res.body.getReader();
-  for (let loaded = 0, chunk; !(chunk = await reader.read()).done;) {
-    chunks.push(chunk.value);
-    updateItem(item, { state: 'loading', loaded: loaded += chunk.value.length });
+/** All of a file, with its progress in the list. */
+async function whole(url, item) {
+  const chunks = [], options = { priority: 'low' };
+  let loaded = 0;
+  for await (const chunk of download(url, fetch(url, options), () => item.total, options)) {
+    chunks.push(chunk);
+    updateItem(item, { state: 'loading', loaded: loaded += chunk.length });
   }
   updateItem(item, { state: 'done' });
   return new Blob(chunks).arrayBuffer();
@@ -401,24 +402,30 @@ async function start() {
   }
   canvas.addEventListener('webglcontextlost', onLost, { once: true });
 
-  pack = await loadPack(window.tracesResponse, (p) => {
+  pack = await loadPack('data/traces.bin', window.tracesResponse, (p) => {
     pack = p;
     updateItem(traces, { state: 'loading', loaded: Math.round(p.progress * p.size), total: p.size });
     if (!shown) show();
   }, window.tracesWorker);
   button.hidden = false;
   setPlaying(playing);
-  await pack.whole;
-  updateItem(traces, { state: 'done' });
+  try {
+    await pack.whole;
+    updateItem(traces, { state: 'done' });
+  } catch (e) {
+    if (!has(FIRST)) throw e;
+    console.error(e);                            // go on with the part that has arrived, and say so
+    updateItem(traces, { state: 'failed' });
+  }
   prepareLens();
   // Only now, so that the rest doesn't hold up the page's own download.
   try {
-    versions = await loadVersions(await download('dive.bin', earlier));
+    versions = await loadVersions(await whole('dive.bin', earlier));
     addVersions();
   } catch (e) { console.error(e); removeItem(earlier); }
   try {
     if (!('VideoDecoder' in window)) throw new Error('no VideoDecoder');
-    const movie = readMp4(await download('original.mp4', original));
+    const movie = readMp4(await whole('original.mp4', original));
     if (!(await VideoDecoder.isConfigSupported(movie.config)).supported) throw new Error(`can't decode ${movie.config.codec}`);
     picture203 = await clipPicture(movie, (HELD - 1) / 2);
     addVersions();
