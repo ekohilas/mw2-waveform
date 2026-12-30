@@ -71,7 +71,12 @@ export function layerTiles(fr, scale, ofsX, ofsY, tile, cols, rows, reach) {
   grow(n, cols, rows, 0, 7, 0, 0);
   grow(n, cols, rows, reach.line / tile, 1, LINE_X, LINE);
   grow(n, cols, rows, reach.soft / tile, reach.glow ? 3 : 2, SOFT_X, SOFT);
-  return marks.subarray(0, size);
+  const tiles = marks.subarray(0, size);
+  let top = 0, end = size;                       // most rows are empty, so tileRects() can skip those above and below the lines
+  while (top < size && !tiles[top]) top++;
+  while (end > top && !tiles[end - 1]) end--;
+  tiles.top = Math.floor(top / cols); tiles.end = Math.ceil(end / cols);
+  return tiles;
 }
 
 /** The tiles of m with one of `bits`, and those up to dx, dy tiles from them, as a mask of 0 and 1. */
@@ -108,14 +113,15 @@ export function dilate(m, cols, rows, dx, dy, bits = 255) {
  * with one of `bits` in a row, cut to the pixel box `clip` and then grown to whole d-pixel bins.
  */
 export function tileRects(m, cols, rows, tile, clip, d = 1, bits = 255) {
+  const { top = 0, end = rows } = m;             // rows with marks, if layerTiles() has counted them
   if (d > tile) {             // merge tiles into whole bins, so that no bin is drawn twice
     const f = d / tile, C = Math.ceil(cols / f), R = Math.ceil(rows / f), big = new Uint8Array(C * R);
-    for (let r = 0, i = 0; r < rows; r++) for (let c = 0, row = Math.floor(r / f) * C; c < cols; c++, i++) if (m[i] & bits) big[row + (c / f | 0)] = 1;
+    for (let r = top, i = top * cols; r < end; r++) for (let c = 0, row = Math.floor(r / f) * C; c < cols; c++, i++) if (m[i] & bits) big[row + (c / f | 0)] = 1;
     return tileRects(big, C, R, d, clip, d);
   }
   const down = (v) => Math.floor(v / d) * d, up = (v) => Math.ceil(v / d) * d;
   const out = [];
-  for (let r = 0; r < rows; r++) {
+  for (let r = top; r < end; r++) {
     for (let c = 0, row = r * cols; c < cols; c++) {
       if (!(m[row + c] & bits)) continue;
       const c0 = c;

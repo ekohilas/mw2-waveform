@@ -146,7 +146,8 @@ geometry and the FFT's wrap-around periods are the same as in Python.
 1. **Strand samples on the GPU.** Each content frame, the CPU computes the
    PCHIP tangents and the per-segment sample counts,
    `n = ceil(1.3 · chord / step)`. The step is 0.5 px at 960×540, as in Python, 0.71 at 1080p and
-   1 at 4K, where the narrowest line is wider than a pixel (`sampleStep`). That's O(vertices), 1–2 ms. It
+   1 at 4K, where the narrowest line is wider than a pixel (`sampleStep`). Where a line is soft (u ≥ 1) it is
+   0.7, 1.18 and 2 px (`softStep`), about half of the line's sigma or less. That's O(vertices), 1–2 ms. It
    uploads them as vertex and segment tables. One `POINTS` draw issues a
    vertex per arc-length sample (up to 0.26 M). The vertex shader finds its
    segment from `gl_VertexID` through a coarse index (one entry per 64
