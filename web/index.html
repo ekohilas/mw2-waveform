@@ -5,6 +5,7 @@
 <title>MW2 waveform, redrawn in 4K</title>
 <meta name="description" content="Dive into one line of a nine-second video that was redrawn to stay sharp at any size.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
 <script>
 // Start the download before the modules arrive, and first the worker that unpacks it: its
 // script would have to share the connection with the traces.
@@ -25,6 +26,10 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
 <link rel="modulepreload" href="footage.js">
 <link rel="modulepreload" href="loading.js">
 <script type="module" src="headings.js"></script>
+<script type="module" src="offline.js" fetchpriority="low"></script>
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/180.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Science Gothic is a free revival of Bank Gothic, the typeface of the Modern Warfare 2 logo. Sofia Sans Semi Condensed stands in for ITC Conduit, the one in its menus.
      The widths, weights and spacings below are fitted to MyFonts' own pictures of Bank Gothic Medium and ITC Conduit Regular.
@@ -131,6 +136,8 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   footer h2 { width: fit-content; }
   footer p { max-width: 560px; margin-top: 10px; }
   footer small { display: block; font-size: 15px; line-height: 1.4; color: var(--game-dim); max-width: 640px; margin-top: 16px; padding-right: 110px; }
+  footer small[hidden] { display: none; }
+  #offline button { padding: 0; font: inherit; letter-spacing: inherit; color: var(--game); background: none; border: 0; text-decoration: underline 1px; text-underline-offset: 0.2em; cursor: pointer; }
   /* Without the drawing, the captions are plain text one below the other. */
   .still section { height: auto; padding: 8vh 0; } .still .cap { position: static; opacity: 1; transform: none; background: none; padding-block: 0; }
   /* A selected line in the game's menus: capitals on a black bar that ends in a slanted cut and a slash. */
@@ -194,7 +201,7 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
   </div></section>
   <section style="--long: 2.1"><div class="cap">
     <h2>Then someone saw stains</h2>
-    <p>A person circled the brown. A test showed that squeezing a video can stain a plain green line like this. A fix is on trial.</p>
+    <p>A person circled the brown. A test showed that squeezing a video can stain a plain green line like this. So ours is green.</p>
   </div></section>
   <section><div class="cap">
     <h2>The video ends here</h2>
@@ -221,6 +228,7 @@ window.tracesResponse.catch(() => {});           // reported by loadPack()
     <p>No video is playing. Your screen is drawing every line, right now.</p>
     <p><a href="webgl2/?scale=4&amp;autoplay=1">Play it in 4K</a> or <a href="https://github.com/ekohilas/mw2-waveform">read the code</a>.</p>
     <small>It copies the look; how the lines were first made is still unknown. Unofficial fan project, not affiliated with or endorsed by Activision or Infinity Ward. The <a href="https://www.youtube.com/watch?v=iXEQTZEizaQ">original footage</a> and Modern Warfare belong to Activision.</small>
+    <small id="offline" hidden></small>
   </div></footer>
 </main>
 <details id="downloads">

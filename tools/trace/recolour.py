@@ -144,7 +144,7 @@ class Colours:
         glow = (self.glow_up[0] @ self.haze_grid() @ self.glow_up[1]).clamp(min=0) * self.lt["haze_rgb"].view(3, 1, 1)
         return Soften.apply(T.tonemap(e + glow, self.lt))
 
-    def fit(self, strands, iters, bright):
+    def fit(self, strands, iters, bright, fast):
         with torch.no_grad():
             E = T.exposure(self.cv, T.pack(strands, "cpu"), self.lt)[:, self.crop]
         ref, t, p = self.ref, self.tint, self.haze
@@ -152,7 +152,7 @@ class Colours:
         ref_s, ref_y, ref_low = small(ref), M.luma(ref), F.avg_pool2d(ref, S.LOW)
         weight = HUE / (ref_s.max(0)[0] + 30) ** 2
         jumps = lambda v: (v[..., 1:, :] - v[..., :-1, :]).abs().sum() + (v[..., 1:] - v[..., :-1]).abs().sum()
-        slow = 1 if bright else 0.3
+        slow = 1 if fast else 0.3
         groups = [{"params": [t], "lr": 0.12 * slow}, {"params": [p], "lr": 0.05 * slow}]
         if bright:
             groups.append({"params": [self.bright], "lr": 0.05})
@@ -180,25 +180,28 @@ class Colours:
                 self.bright.clamp_(-BRIGHT_MAX, BRIGHT_MAX)
 
 
-def recolour(bgr, strands, haze, tint, look):
+def recolour(bgr, strands, haze, tint, look, keep_lines=False):
     """(strands, haze [h, w, 3], tint [h, w, 2]) that bring the drawing's colours closest to the clip's."""
     f = Colours(bgr, haze, tint, look)
-    f.fit(strands, ITERS, True)
-    strands = brighten(strands, f.bright.detach())
-    f.fit(strands, LAST_ITERS, False)
+    if keep_lines:
+        f.fit(strands, ITERS, False, True)
+    else:
+        f.fit(strands, ITERS, True, True)
+        strands = brighten(strands, f.bright.detach())
+        f.fit(strands, LAST_ITERS, False, False)
     with torch.no_grad():
         return strands, f.haze_grid().permute(1, 2, 0).numpy(), (torch.round(f.tint * STEPS) / STEPS).permute(1, 2, 0).numpy()
 
 
 # ------------------------------------------------------------------ driver
 def recolour_one(job):
-    (c, bgr), src, out = job
+    (c, bgr), src, out, keep_lines = job
     torch.set_num_threads(1)
     t0 = time.time()
     strands, haze, info, tint = T.load_trace(T.frame_path(c, src))
     if tint is None:
         sys.exit(f"c{c:04d} in {src} has no tint yet: run finish.py first")
-    strands, haze, tint = recolour(bgr, strands, haze, tint, {**T.load_look(src), **info.get("look", {})})
+    strands, haze, tint = recolour(bgr, strands, haze, tint, {**T.load_look(src), **info.get("look", {})}, keep_lines)
     T.save_trace(T.frame_path(c, out), strands, haze, info, tint)
     return f"c{c:04d}: {time.time() - t0:.0f}s"
 
@@ -209,6 +212,8 @@ def main():
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--traces", default=T.TRACE_DIR, help="finish.py's traces")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--clip", default=S.CLIP_PATH, help="what to take the colours from, such as falsebrown.py's copy of the clip")
+    ap.add_argument("--keep-lines", action="store_true", help="don't change how bright the lines are: only the tint and the haze")
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--skip-done", action="store_true")
     args = ap.parse_args()
@@ -219,7 +224,7 @@ def main():
     with open(os.path.join(args.out, "look.json"), "w") as f:
         json.dump(T.load_look(args.traces), f, indent=1)
     with multiprocessing.get_context("spawn").Pool(args.jobs) as pool:
-        for line in pool.imap_unordered(recolour_one, ((f, args.traces, args.out) for f in S.clip_frames(frames))):
+        for line in pool.imap_unordered(recolour_one, ((f, args.traces, args.out, args.keep_lines) for f in S.clip_frames(frames, args.clip))):
             print(line, flush=True)
 
 
