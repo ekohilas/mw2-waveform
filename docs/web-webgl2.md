@@ -29,7 +29,7 @@ slice on screen is drawn (`setScale(s, width)`), which leaves room for 4K:
 1440×2160 instead of 3840×2160. While the traces load, and without WebGL2, the page
 shows `web/poster.jpg`, the first frame. `npm run still` writes it again; do that
 when the traces or the renderer change. In one section, a tall window
-onto the original clip moves across the screen as the reader scrolls. The clip lies
+onto the original clip, half as wide as the screen, moves across as the reader scrolls. The clip lies
 exactly over the drawing. `web/footage.js` decodes it picture by picture with
 WebCodecs, as the drawing asks for them, so the two are always in step and keep
 running where a phone doesn't let a `<video>` start by itself. Browsers without
@@ -37,7 +37,10 @@ WebCodecs leave the window out. The page downloads the clip after the traces.
 `npm run clip` makes `web/original.mp4` from the clip in `reference/`.
 The headings and big numbers are lit like
 the logo and the date at the end of the trailer. The numbers' mesh of lines,
-`web/mesh.webp`, is drawn by `npm run mesh`, not cut from the footage. `web/stages.js` changes the
+`web/mesh.webp`, is drawn by `npm run mesh`, not cut from the footage.
+`web/headings.js` makes them arrive as they scroll into view: headings are typed out
+like the text that opens a mission in the game, 30 ms a letter, and numbers flash
+white like the trailer's date. `web/stages.js` changes the
 decoded frame to show a stage of the re-creation (bare strands, light);
 the `data-` attributes on the page's sections say which stage each one shows. It
 also drops the strand parts that are off screen or black: a phone held upright
@@ -67,6 +70,17 @@ browser has `EXT_disjoint_timer_query_webgl2` (mostly desktop Chrome).
 Requirements: WebGL2 with `EXT_color_buffer_float`. Buffers for the padded
 canvas take up to about 12 MB at 960×540, 47 MB at 1080p and 185 MB at 4K
 (estimated from the buffer formats).
+
+### The dive (story prototype 05)
+
+On this branch the story is one camera move into drawing 203 (content frame 407) and back,
+in `web/dive.js`. Time stands still during it, and `web/lens.js` draws that drawing at any depth
+of zoom, which the player's renderer, a whole picture of at most 4K, can't. The thin core of
+every line is worked out per screen pixel; glow, soft strands and haze come from a 960×540 grid.
+At 1080p it differs from the player by about 0.16 of 255 levels on average.
+`web/dive.bin` holds the same drawing as this repo had it earlier (`tools/web/make_dive.py`):
+the overfit traces, the first smooth lines, and the one from the open PR 38, whose colours the single line
+takes while it is lit on its own. The deepest stop is the arch whose brown was questioned there.
 
 ## Pack format (`tools/web/pack_traces.py`)
 
