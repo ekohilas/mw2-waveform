@@ -5,8 +5,6 @@
 // start one without a tap. web/original.mp4 is made for this by
 // tools/web/make_clip.mjs: 270 pictures in order, each second starting afresh.
 
-import { download } from './webgl2/download.js';
-
 const AHEAD = 8;                                 // pictures being decoded or waiting to be shown
 const LATE = 3;                                  // show a picture that comes at most this much too late
 const TICK = 1e6 * 1001 / 30000;                 // microseconds a picture lasts
@@ -85,11 +83,12 @@ function painter(canvas) {
  *  first picture is on the canvas, and onFail when it turns out that there
  *  won't be one. */
 export async function loadFootage(url, canvas, { onProgress, onFirst, onFail }) {
-  const parts = [], options = { priority: 'low' };
-  let loaded = 0;
-  for await (const part of download(url, fetch(url, options), options)) {
-    parts.push(part);
-    onProgress(loaded += part.length);
+  const res = await fetch(url, { priority: 'low' });
+  if (!res.ok) throw new Error(`fetch ${res.url}: ${res.status}`);
+  const parts = [], reader = res.body.getReader();
+  for (let loaded = 0, part; !(part = await reader.read()).done;) {
+    parts.push(part.value);
+    onProgress(loaded += part.value.length);
   }
   const { samples, config } = readMp4(await new Blob(parts).arrayBuffer());
   if (!(await VideoDecoder.isConfigSupported(config)).supported) throw new Error(`can't decode ${config.codec}`);
