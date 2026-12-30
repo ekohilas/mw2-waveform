@@ -18,7 +18,7 @@ after(() => browser?.close());
 /** A built copy of the site on a server that can be cut off and changed. */
 async function published(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-')), web = path.join(ROOT, 'web');
-  const site = { dir, asked: [], broken: null, maxAge: 0 };
+  const site = { dir, asked: [], broken: null, drops: new Set(), ranges: [], maxAge: 0 };   // drops: files whose connection drops halfway, once
   /** Publish the site with `changes`, { name: (text) => new text }. */
   site.publish = (changes = {}) => {
     fs.cpSync(web, dir, { recursive: true });
@@ -33,7 +33,15 @@ async function published(t) {
     const file = path.join(dir, name);
     if (!fs.existsSync(file)) { res.writeHead(404); return res.end(); }
     const body = fs.readFileSync(file);
-    res.writeHead(200, { 'content-type': TYPES[path.extname(name)] || 'application/octet-stream', 'content-length': body.length, 'cache-control': `max-age=${site.maxAge}` });
+    const type = { 'content-type': TYPES[path.extname(name)] || 'application/octet-stream', 'cache-control': `max-age=${site.maxAge}` };
+    const from = +/^bytes=(\d+)-$/.exec(req.headers.range)?.[1];
+    if (from) {
+      site.ranges.push(name);
+      res.writeHead(206, { ...type, 'content-length': body.length - from, 'content-range': `bytes ${from}-${body.length - 1}/${body.length}` });
+      return res.end(body.subarray(from));
+    }
+    res.writeHead(200, { ...type, 'content-length': body.length });
+    if (site.drops.delete(name)) return res.write(body.subarray(0, body.length >> 1), () => setTimeout(() => res.destroy(), 3000));
     if (name === site.broken) return res.write(body.subarray(0, body.length >> 1), () => res.destroy());
     res.end(body);
   });
@@ -102,6 +110,39 @@ test('after one visit, the whole site opens without a connection', async (t) => 
   const player = await site.open('webgl2/?scale=1&autoplay=1');
   await player.waitForFunction(() => window.player);
   assert.equal(await player.evaluate(() => window.player.ready), 'coded');
+});
+
+test('a connection that drops on the first visit holds up neither the page nor the saving', async (t) => {
+  const site = await published(t);
+  site.drops = new Set(['data/traces.bin', 'original.mp4']);
+  const first = await site.open();
+  await says(first, 'Saved');
+  assert.deepEqual(site.ranges, ['data/traces.bin', 'original.mp4'], 'the page asks for the rest only');
+  assert.equal(await first.textContent('#loading'), 'Loading 100%');
+  await first.close();
+  await site.cutOff();
+  const page = await site.open();
+  await page.waitForSelector('body[data-ready]');
+  assert.equal(await page.textContent('#loading'), 'Loading 100%');
+});
+
+test('downloads that go through sw.js also carry on when the connection drops', async (t) => {
+  const site = await published(t);
+  await (await secondVisit(site)).close();
+  const helper = await site.open('webgl2/?scale=1');
+  assert.ok(await helper.evaluate(async () => {   // as if they had never been saved
+    const cache = await caches.open((await caches.keys())[0]);
+    return await cache.delete(new URL('../data/traces.bin', location)) && cache.delete(new URL('../original.mp4', location));
+  }));
+  await helper.close();
+  site.drops = new Set(['data/traces.bin', 'original.mp4']);
+  site.ranges.length = 0;
+  const page = await site.open();
+  assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)));
+  await page.waitForFunction(() => document.getElementById('loading').textContent === 'Loading 100%');
+  await page.waitForSelector('body[data-ready]');
+  assert.deepEqual(site.ranges, ['data/traces.bin', 'original.mp4']);
+  assert.equal(await page.locator('#items li').count(), 3, 'a download was given up');
 });
 
 test('a new version arrives in the background, and shows only once the page is opened again', async (t) => {
