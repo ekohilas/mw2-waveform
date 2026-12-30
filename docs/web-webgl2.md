@@ -79,7 +79,7 @@ of zoom, which the player's renderer, a whole picture of at most 4K, can't. The 
 every line is worked out per screen pixel; glow, soft strands and haze come from a 960×540 grid.
 At 1080p it differs from the player by about 0.16 of 255 levels on average.
 `web/dive.bin` holds the same drawing as this repo had it earlier (`tools/web/make_dive.py`):
-the overfit traces, the first smooth lines, and the one from the open PR 38, whose colours the single line
+the overfit traces, the first smooth lines, and the one from PR 38, whose colours the single line
 takes while it is lit on its own. The deepest stop is the arch whose brown was questioned there.
 
 ## Pack format (`tools/web/pack_traces.py`)
