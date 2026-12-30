@@ -8,7 +8,7 @@ ones around it only as far as compression doesn't explain it.
 For every place it compares the colour with the average around it. noise.py says how far
 compression moves colours there. Of a difference that is no larger than that,
 nothing is kept; of one that is much larger, nearly all (a Wiener filter). It does so
-at three sizes of surroundings. Only the difference from the usual colour of that brightness
+at three sizes of surroundings, and is strictest with the smallest. Only the difference from the usual colour of that brightness
 is evened out, so a white core and its green edge stay apart. Brightness never changes.
 
     python -m tools.trace.falsebrown --out /tmp/clip-green.mkv
@@ -30,7 +30,8 @@ sys.path.insert(0, ROOT)
 from tools.trace import falsebrown as G  # noqa: E402
 from tools.trace import noise as N  # noqa: E402
 
-SURE = 3.0                  # differences are kept as far as their mean square is above this many times the noise's
+SURE = 3.0, 1.0, 1.0        # differences are kept as far as their mean square is above this many times the noise's, for the sizes in N.AREAS:
+                            # strict with specks, but at 3 for all sizes broad, real colours went too (docs/copied-damage.md)
 
 
 def even(d, y, noise):
@@ -42,7 +43,7 @@ def even(d, y, noise):
         step = levels[k] - levels[k + 1]
         area = max(1.0, N.AREAS[k] / 2)
         size, spread = N.average(step ** 2, light, area), N.average(noise[k] ** 2, light, area)       # how large such differences are around here
-        out = out + step * np.clip(1 - SURE * spread / (size + 1e-3), 0, 1)
+        out = out + step * np.clip(1 - SURE[k] * spread / (size + 1e-3), 0, 1)
     dark = np.clip((N.FAINT + 3 - y) / 8, 0, 1)                 # next to black there is nothing to go by
     return out * (1 - dark) + d * dark
 

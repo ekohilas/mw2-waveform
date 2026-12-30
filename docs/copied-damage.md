@@ -53,6 +53,23 @@ The fit replaced 336 of the 1,119 thick strokes that it measured, in 169 drawing
 The first three rows are worse on purpose: the clip's damage counts as part of the clip there.
 Most of the added difference is in red and blue.
 
+## After that: broad colours back
+
+`evencolour.py` was as strict with colours averaged over 16 clip px as with single specks, and
+took out real, broad colours: three quarters of the drop in likeness came from there. How strict it should be
+was tested on drawings whose true colours are known: render them, compress them like the
+clip with a block grid that `noise.py` didn't use, even them out, and compare with the render. Error in
+levels of Cb and Cr, for two sets of drawings, 34 of each:
+
+| strictness for specks, 4 to 8 px, 8 to 16 px | main's drawings | drawings before `tidy.py` | specks left in the clip's copy |
+|---|---|---|---|
+| nothing evened out | 5.70 | 5.92 | 5.70 |
+| 3, 3, 3 (before) | 4.18 | 5.23 | 1.49 |
+| **3, 1, 1** (now) | 4.16 | 5.07 | 1.59 |
+| 3, 0, 0 | 4.31 | 5.04 | 1.77 |
+
+The likeness test rose from 0.9803 to 0.9813, only through colour. The lines didn't move. The table above is from before this.
+
 ## What it still gets wrong
 
 * The encoder is x264, not the one that made the clip, so the noise is an estimate.
