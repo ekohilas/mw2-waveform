@@ -15,11 +15,36 @@ cd /tmp/report-pictures && git add pr19 && git commit -m "Pictures for the repor
 git pull --rebase && git push origin report-pictures
 ```
 
-- JPEG, at most 2400 px on the long side, usually well under 1 MB.
+- JPEG, at most 2400 px on the long side (except the 4K screenshot), usually well under 1 MB.
 - Only frames from the clip in `reference/`, never from the rest of the trailer.
 - For a new picture use a new file name. GitHub may keep showing the old one under the same name.
 
 From a computer where `gh` is signed in, `gh pr edit 19 --attach 01.jpg` (gh 2.108 has it) uploads a picture as an attachment instead. Claude Code's cloud sessions can't: on 2026-12-30 their GitHub access refused both that command and the upload itself.
+
+## The 4K screenshot, in every pull request
+
+Every pull request's description shows our drawing at the moment and framing of the owner's phone wallpaper: 6.29 s, output frame 377, centred. That includes pull requests that don't change the picture, so that any two can be compared.
+
+```
+npm ci                                                     # once
+npm run shot -- /tmp/report-pictures/pr19/shot-1           # from the pull request's branch, about 10 s
+```
+
+It writes `4k.jpg` (the whole picture, 3840×2160) and `wallpaper.jpg` (the phone's framing at the same size of pixel, 1467×3177). Push both to `report-pictures` as above; they are exempt from the 2400 px limit. If a later commit changes the drawing, take them again into `shot-2` and update the links.
+
+Put this above the report, or above the footer if there is no report:
+
+```
+<!-- shot:start -->
+## 4K screenshot at 6.29 s
+
+<a href="https://raw.githubusercontent.com/ekohilas/mw2-waveform/report-pictures/pr19/shot-1/4k.jpg"><img src="https://raw.githubusercontent.com/ekohilas/mw2-waveform/report-pictures/pr19/shot-1/4k.jpg" width="900" alt="The whole drawing at 6.29 s in 4K"></a>
+
+<a href="https://raw.githubusercontent.com/ekohilas/mw2-waveform/report-pictures/pr19/shot-1/wallpaper.jpg"><img src="https://raw.githubusercontent.com/ekohilas/mw2-waveform/report-pictures/pr19/shot-1/wallpaper.jpg" width="300" alt="The same drawing, framed as on the phone"></a>
+
+Drawn from commit `abc1234`. Click a picture for full size.
+<!-- shot:end -->
+```
 
 ## In the description
 
