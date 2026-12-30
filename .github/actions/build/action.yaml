@@ -28,8 +28,8 @@ runs:
         DESTINATION: ${{ inputs.build_destination_path }}
       run: |
         mkdir -p "$DESTINATION/data"
-        cp web/index.html web/*.js web/poster.jpg web/mesh.webp web/original.mp4 web/dive.bin "$DESTINATION/"
-        cp -r web/webgl2 "$DESTINATION/"
+        cp web/index.html web/*.js web/app.webmanifest web/poster.jpg web/mesh.webp web/original.mp4 web/dive.bin "$DESTINATION/"
+        cp -r web/webgl2 web/icons "$DESTINATION/"
         cp web/data/traces.bin "$DESTINATION/data/"
 
     - name: check that every file the story page names is in the build
@@ -43,3 +43,10 @@ runs:
           [ -e "$file" ] || { echo "::error::index.html names $file, which is not in the build"; missing=1; }
         done
         exit $missing
+
+    # Last, because it lists every file as it is.
+    - name: list the files to keep for offline
+      shell: bash
+      env:
+        DESTINATION: ${{ inputs.build_destination_path }}
+      run: node tools/web/make_offline.mjs "$DESTINATION"

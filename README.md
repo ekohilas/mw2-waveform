@@ -110,6 +110,7 @@ Calibration baselines:
 | `docs/look-tests.md` | tests that fail when a change alters how the player's animation looks |
 | `docs/speed-tests.md` | tests that fail when a change makes the player's animation slower |
 | `docs/phone-tests.md` | measuring the story page's speed on a real iPhone |
+| `docs/offline.md` | how the site is saved for offline, and how it updates |
 
 ## Layout
 | path | role |
