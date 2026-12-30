@@ -18,14 +18,15 @@ const startWorker = () => new Worker(new URL('./codec.js', import.meta.url), { t
  * worker's script again, and behind the traces that would hold up the first picture.
  */
 export async function loadPack(url, response, onProgress = () => {}, worker = startWorker()) {
-  const chunks = download(url, response);
-  let buf = new Uint8Array(1 << 16), got = 0, ended = false;
+  let buf = new Uint8Array(1 << 16), got = 0, ended = false, needed = 0;
+  const chunks = download(url, response, () => needed);
   const read = async () => {
     const { done, value } = await chunks.next();
     if (done) ended = true;
     return value;
   };
   const collect = async (until) => {             // into buf
+    needed = until;
     while (got < until) {
       const value = await read();
       if (ended) throw new Error(`trace pack ends early, at ${got} bytes`);
@@ -58,7 +59,7 @@ export async function loadPack(url, response, onProgress = () => {}, worker = st
     return pack;
   }
   if (meta.dtype !== 'coded') throw new Error(`unknown kind of trace pack (${meta.dtype}): run tools/web/pack_traces.py`);
-  const size = pack.size = meta.frames.reduce((a, fr) => a + fr.size, base);
+  const size = needed = pack.size = meta.frames.reduce((a, fr) => a + fr.size, base);
   pack.whole = new Promise((resolve, reject) => {
     let next = 0;
     const fail = (e) => reject(new Error(`unpacking the traces failed: ${e.message || 'the worker did not start'}`));

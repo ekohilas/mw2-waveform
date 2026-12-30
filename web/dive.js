@@ -122,7 +122,7 @@ const traces = addItem('Waveform lines'), earlier = addItem('Earlier versions', 
 async function whole(url, item) {
   const chunks = [], options = { priority: 'low' };
   let loaded = 0;
-  for await (const chunk of download(url, fetch(url, options), options)) {
+  for await (const chunk of download(url, fetch(url, options), () => item.total, options)) {
     chunks.push(chunk);
     updateItem(item, { state: 'loading', loaded: loaded += chunk.length });
   }
