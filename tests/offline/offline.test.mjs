@@ -85,8 +85,11 @@ test('after one visit, the whole site opens without a connection', async (t) => 
   const page = await site.open();
   await page.waitForSelector('.drawn');
   await page.waitForSelector('#loading', { state: 'hidden' });
-  await page.waitForFunction(() => document.querySelector('.track').style.visibility === 'visible');   // the original clip has a picture
-  assert.equal(await page.locator('.compare').count(), 1);
+  await page.waitForSelector('body[data-ready]');
+  assert.deepEqual(await page.evaluate(async () => (await import('./loading.js')).items.map(({ name, state }) => `${name}: ${state}`)),
+    ['Waveform lines: done', 'Earlier versions: done', 'Original clip: done']);     // it takes away what it can't load
+  await page.evaluate(() => scrollTo(0, document.querySelectorAll('section')[2].offsetTop));
+  await page.waitForSelector('body.diving');
   assert.ok(await page.evaluate(async () => {
     const image = new Image();
     image.src = 'mesh.webp';
@@ -134,8 +137,8 @@ test('an update that breaks off leaves the old version whole, and goes on from t
   const site = await published(t);
   const first = await site.open();
   await says(first, 'Saved');
-  site.publish({ ...title('Second'), 'stages.js': (js) => `${js}\n// changed` });
-  site.broken = 'stages.js';                     // comes after index.html
+  site.publish({ ...title('Second'), 'lens.js': (js) => `${js}\n// changed` });
+  site.broken = 'lens.js';                     // comes after index.html
   await check(first);
   await first.waitForFunction(async () => { const r = await navigator.serviceWorker.getRegistration(); return !r.installing && !r.waiting; });
   await first.close();

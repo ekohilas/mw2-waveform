@@ -12,7 +12,7 @@ player, opens without a connection.
 
 ## How it stays out of the way
 
-- **Saving starts last**, once the page has the traces and the clip.
+- **Saving starts last**, once the page has all its own downloads.
 - **An update waits.** It downloads next to the version in use, one file at a
   time, and only the files that changed. It takes over once every page of the
   old version is closed. The only thing that changes on an open page is its last

@@ -1,7 +1,7 @@
 {
   "name": "MW2 waveform, redrawn in 4K",
   "short_name": "MW2 waveform",
-  "description": "How nine seconds of a 720p Modern Warfare 2 teaser became curves that a browser can draw at 4K.",
+  "description": "Dive into one line of a nine-second video that was redrawn to stay sharp at any size.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
