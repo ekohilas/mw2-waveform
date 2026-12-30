@@ -47,10 +47,10 @@ const stops = [
   { box: [301.5, 245.5, 24], tall: 11, parts: () => ({ old: clip(1) }) },
   { box: [302, 248.5, 34], tall: 17, dots: (q) => ramp(q, 0.5, 0.75), parts: (q) => ({ old: clip(1), fresh: curve(1), at: ramp(q, 0.1, 0.5), tags: ['The line', 'The video'] }) },
   { box: [303, 258, 66], tall: 46, dots: (q) => 1 - ramp(q, 0.05, 0.3),
-    parts: (q) => ({ old: V('now', { core: [ramp(q, 0.15, 0.45), 0], glow: [ramp(q, 0.5, 0.85), 0], strokes: [1 - ramp(q, 0.2, 0.5), 0], tint: ['green', 1] }) }) },
+    parts: (q) => ({ old: V('now', { core: [ramp(q, 0.15, 0.45), 0], glow: [ramp(q, 0.5, 0.85), 0], strokes: [1 - ramp(q, 0.2, 0.5), 0] }) }) },
   { box: [318, 262, 210], tall: 125,
     parts: (q) => { const far = mix(0, 330, Math.max(0, (q - 0.1) / 0.6) ** 1.6), lit = mix(0, 380, Math.max(0, (q - 0.32) / 0.6) ** 1.6);
-      return { old: V('now', { strokes: [0, 1 - ramp(q, 0.78, 1)], strokeFront: [far, 30], front: [lit, 60], tint: ['green', 1 - ramp(q, 0.4, 0.8)] }) }; } },
+      return { old: V('now', { strokes: [0, 1 - ramp(q, 0.78, 1)], strokeFront: [far, 30], front: [lit, 60] }) }; } },
   // The original in a window half as wide as the screen, over the same place, from the left to the right.
   { box: [318, 262, 190], tall: 115, parts: (q) => ({ old: V('now'), fresh: clip(1), at: mix(0, 1.5, clamp01((q - 0.1) / 0.85)), window: 0.5, tags: ['The video', ''] }) },
   { box: null, end: true, parts: () => ({ old: V('now') }) },
@@ -115,7 +115,7 @@ changes.addEventListener('change', () => {
   listItems();
   tidy();
 });
-const traces = addItem('Waveform lines'), earlier = addItem('Earlier versions', 191163), original = addItem('Original clip', 2_910_644);
+const traces = addItem('Waveform lines'), earlier = addItem('Earlier versions', 132505), original = addItem('Original clip', 2_910_644);
 
 async function download(url, item) {
   const res = await fetch(url, { priority: 'low' });
@@ -250,7 +250,11 @@ function prepareLens() {
     const { n, x, y } = pack.byC.get(HELD).data, { q_scale: scale, q_off: off } = pack.meta;
     for (let k = 0; k < line; k++) from += n[k];
     made.setDots(Array.from({ length: n[line] }, (_, i) => [x[from + i] / scale - off + 0.5, y[from + i] / scale - off + 0.5]).flat());
-    for (const el of document.querySelectorAll('.lines')) el.textContent = fr.lens.length;
+    for (const el of document.querySelectorAll('.lines')) {
+      el.textContent = fr.lens.length;
+      const heading = el.closest('h2');
+      heading.dataset.text = heading.textContent;  // what headings.js types
+    }
     for (const el of document.querySelectorAll('.points')) el.textContent = n[line];
     // The small map: the same picture, whole
     lensCanvas.width = 192; lensCanvas.height = 108;
@@ -306,7 +310,7 @@ async function start() {
     if (!renderer || !has(frame)) return;
     const p = wanted(frame);
     if (shown && shown.c === p.c) {
-      const next = frame + direction * 2, up = next > LAST ? 0 : Math.max(0, next);
+      const next = contentIndex(frame) + direction * 2, up = next > LAST ? 0 : Math.max(0, next);
       if (!ready && has(up)) prepare(wanted(up));
       return;
     }

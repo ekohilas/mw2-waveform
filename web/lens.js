@@ -128,8 +128,8 @@ void main() {
 const FS_SHOW = `#version 300 es
 precision highp float;
 precision highp sampler2D;
-uniform sampler2D uCore, uRest, uLine, uTint, uTint2;
-uniform vec3 uTintMax;                // of the two tints, and how much of the second
+uniform sampler2D uCore, uRest, uLine, uTint;
+uniform float uTintMax;
 uniform vec2 uGlow;                   // of the one line, and of the rest
 uniform float uOffset, uContrast;
 ${CAMERA}${FRONT}${SPLINE}
@@ -137,7 +137,7 @@ out vec4 o;
 void main() {
   vec2 p = toPicture(gl_FragCoord.xy), uv = p / vec2(${TW}, ${TH});
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { o = vec4(0, 0, 0, 1); return; }
-  vec2 t = mix(textureLod(uTint, uv, 0.0).rg * uTintMax.x, textureLod(uTint2, uv, 0.0).rg * uTintMax.y, uTintMax.z);
+  vec2 t = textureLod(uTint, uv, 0.0).rg * uTintMax;
   vec3 E = texelFetch(uCore, ivec2(gl_FragCoord.xy), 0).rgb * vec3(exp2(t.x), 1.0, exp2(t.y));
   if (uGlow.x > 0.0) E += uGlow.x * spline(uLine, p);
   if (uGlow.y > 0.0) E += uGlow.y * front(p) * spline(uRest, p);
@@ -395,8 +395,8 @@ export class Lens {
   /**
    * Draw what the camera sees. cam: { x, y } trace px, k canvas px per trace px, turn, and at: where that point is on the canvas.
    * parts: from left to right, { version, from, to } in canvas px; version 'clip' is the original, with blocks 0..1.
-   * Others take core and glow, each [of the one line, of the rest], front [radius, softness], strokes (the same pair) and tint
-   * [another version, how much of its colours]. The original takes strokes too, of the version `over`.
+   * Others take core and glow, each [of the one line, of the rest], front [radius, softness] and strokes (the same
+   * pair). The original takes strokes too, of the version `over`.
    * faint: how visible the strokes of the faintest lines are.
    */
   draw(cam, parts, { width = 3, dots = 0, dotSize = 14 } = {}) {
@@ -420,9 +420,8 @@ export class Lens {
       this._camera(u, cam, w, h);
       gl.bindVertexArray(this.empty);
       if (v) {
-        const other = q.tint ? this.versions.get(q.tint[0]) : v;
-        this._bind(u, { uCore: this.core.tex, uRest: v.rest.tex, uLine: (v.line || v.rest).tex, uTint: v.tint, uTint2: other.tint });
-        gl.uniform3f(u.uTintMax, v.tintMax, other.tintMax, q.tint ? q.tint[1] : 0);
+        this._bind(u, { uCore: this.core.tex, uRest: v.rest.tex, uLine: (v.line || v.rest).tex, uTint: v.tint });
+        gl.uniform1f(u.uTintMax, v.tintMax);
         gl.uniform2f(u.uGlow, v.line ? q.glow[0] : 0, q.glow[1]);
         gl.uniform2f(u.uFront, ...q.front);
         gl.uniform2f(u.uFrom, ...v.at);
