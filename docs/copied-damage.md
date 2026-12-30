@@ -1,0 +1,78 @@
+# Copied compression damage: whiskers, piles and specks
+
+The clip is a compressed video at 1280×720. Drawings that come closer to it also come closer
+to its damage, and in 4K that shows. `docs/smooth-lines.md` fixed that once. Later steps brought
+some of it back, because each was judged by how close it came to the clip.
+
+## What was copied
+
+* **Whiskers.** `detail.py` adds a thin line wherever the drawing is darker than the clip along
+  some path. Next to a bright stroke that is often the stroke's own edge, or a streak from the
+  compression. Only about half of the length of the fine lines follows a line that stands out in the clip.
+* **Piles.** A line can be about 12 clip px wide, with soft edges. Where the clip has a thicker or
+  flatter stroke, `smooth.py` piled up lines that zig-zag through it. The ragged band at 3.58 s
+  is one. This is a limit of the model more than of the fit, but it looks the same.
+* **Specks of colour.** Video keeps one colour for every 2×2 px, and compression rounds it in
+  blocks. The tint followed that, so thin arches changed colour along their length.
+
+## What is done about it
+
+1. `noise.py` measures how much compression can change each place. It compresses the drawings
+   with x264 at eight positions of the block grid, as `falsebrown.py` does, and saves how far
+   the result is from the original: brightness, and colour at several sizes.
+2. `tidy.py` runs after `relight.py`.
+   * It keeps a piece of a fine line only where the clip is brighter than on both sides of the
+     line, by more than a share of that noise. So nets and rays stay.
+   * It measures the outline of thick strokes in the clip, smooths their middle line and their
+     width, and draws each as a bundle of parallel lines. A stroke is only replaced if the pile
+     was at least 3 levels from the clip, and if the bundle isn't much further from it or more dented.
+   * It fits the brightness of everything again. Streaks where the clip is plain now cost something.
+3. `falsebrown.py` takes the false brown out of the clip (`docs/colour-and-wisps.md`), and
+   `evencolour.py` then evens out the colour differences that are no larger than the noise.
+   `recolour.py --keep-lines` takes its colours from that clip.
+
+## Results
+
+All 270 drawings by the web player, 1280×720. "Before" is the site before this step and
+before `falsebrown.py`:
+
+| | before | now | clip |
+|---|---|---|---|
+| difference from the clip, share of its light | 12.0 % | 14.7 % | 0 |
+| structure of the brightness (SSIM of the lit parts) | 0.939 | 0.934 | 1 |
+| likeness test (960×540) | 0.9828 | 0.9803 | 1 |
+| streaks next to bright lines, where the clip is plain (levels) | 4.22 | 4.17 | 3.85 |
+| length of fine lines per drawing, px of 960 | 9,960 | 5,320 | |
+| strands per drawing | 416 | 320 | |
+| change from one drawing to the next, in the lit parts (levels) | 45.9 | 45.5 | 47.1 |
+| points at 4K, average drawing | 140,000 | 114,000 | |
+| download | 5.07 MB | 4.19 MB | |
+
+The fit replaced 336 of the 1,119 thick strokes that it measured, in 169 drawings.
+
+The first three rows are worse on purpose: the clip's damage counts as part of the clip there.
+Most of the added difference is in red and blue.
+
+## What it still gets wrong
+
+* The encoder is x264, not the one that made the clip, so the noise is an estimate.
+* A faint line that compression could explain is dropped, also when it was real. Some net lines
+  got shorter.
+* Some faint glows are weaker, such as the one above the lines at 6.8 s.
+* Colour differences along a thin line are evened out too when they are as small as the noise.
+* Two thick strokes that touch are measured as one. If that goes wrong the pile stays.
+* Every drawing is still fitted on its own.
+
+## Reproduce
+
+It starts from the `/tmp/coloured` of `docs/colour-and-wisps.md`, with its colours taken from
+falsebrown.py's clip, here called `/tmp/green`:
+
+```
+.venv/bin/python -m tools.trace.noise --jobs 4 --traces /tmp/green --out /tmp/noise.npy                    # about 3 min
+.venv/bin/python -m tools.trace.tidy --all --jobs 4 --traces /tmp/green --noise /tmp/noise.npy --out /tmp/tidy   # about 1 h 15 min
+.venv/bin/python -m tools.trace.evencolour --clip /tmp/clip-green.mkv --noise /tmp/noise.npy --out /tmp/clip-even.mkv
+.venv/bin/python -m tools.trace.recolour --all --jobs 4 --keep-lines --clip /tmp/clip-even.mkv --traces /tmp/tidy --out out/traces   # about 10 min
+```
+
+Then pack the traces and retake the pictures, as in `docs/colour-and-wisps.md`.

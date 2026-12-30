@@ -157,7 +157,7 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
     return page.evaluate(() => window.calls);
   };
   await play(500);
-  const resting = await play(2000);
+  const resting = await play(9000);               // the whole animation, so that it starts again
   // In small steps, so that the view changes at every update, and not as far as where time runs ahead.
   const scrolling = [];
   for (let y = 0; y < 60; y++) {
@@ -165,11 +165,12 @@ test('each picture is drawn over two screen updates, also while scrolling', asyn
     await page.evaluate(() => dispatchEvent(new Event('scroll')));
     scrolling.push(...await play(32));
   }
-  for (const [what, calls, seconds] of [['resting', resting, 2], ['scrolling', scrolling, 1.92]]) {
+  for (const [what, calls, seconds] of [['resting', resting, 9], ['scrolling', scrolling, 1.92]]) {
     const shown = calls.filter((c) => c.name === 'present').length;
     assert.ok(Math.abs(shown - 29.97 * seconds) <= 3, `${what}: ${shown} pictures in ${seconds} s`);
     const together = calls.filter((c, i) => i && c.name === 'present' && c.t === calls[i - 1].t).length;
-    assert.ok(together <= 2, `${what}: ${together} of ${shown} pictures were drawn in a single update`);
+    // One is left: the animation's last picture lasts a single update before the first one follows.
+    assert.ok(together <= 1, `${what}: ${together} of ${shown} pictures were drawn in a single update`);
   }
 });
 

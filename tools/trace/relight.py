@@ -56,9 +56,9 @@ class Relight(D.Detail):
             fine = k >= len(strands) - n_fine
             v = np.stack([w[q].astype(float) for q in "xybu"], 1)
             c, m, skip = curves.strand_curve(v)
-            if len(c) != len(v) and not (fine and skip):
+            if len(c) != len(v) and not (fine and m != len(v)):
                 c = dict(zip("xybu", np.maximum(c, [-np.inf, -np.inf, 1e-4, 0]).astype(np.float32).T))
-            else:                                # cut into pieces, so no longer on control points
+            else:                                # cut into pieces, so no longer on control points, or its curve goes on past its end
                 c = S.controls_from_path(*v.T, KNOT if fine else S.KNOT)
                 if c is None:
                     continue

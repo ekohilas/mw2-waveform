@@ -22,7 +22,6 @@ Q_OFF, Q_SCALE, B_SCALE, HAZE_SCALE, TINT_STEPS = 48.0, 64.0, 4096.0, 4096.0, 32
 VERSIONS = {
     "jagged": "8d991e5",                         # one free point per pixel column
     "soft": "a3a9fe1",                           # first smooth lines (PR 12)
-    "green": "beb493c",                          # compression's brown taken out (PR 38)
 }
 
 
