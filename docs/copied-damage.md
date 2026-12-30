@@ -97,12 +97,40 @@ Results. Measured on every third drawing, except the likeness test and the downl
 | length of fine lines per drawing, px of 960 | 9,960 | 5,320 | 7,460 | |
 | download | 5.07 MB | 4.21 MB | 4.48 MB | |
 
+## After that: light where it was missing or too much
+
+Where a thin line gets thick for a few px, the lines stayed too thin there and up to a third too dark, because they
+have one control point every 6 px and `detail.py` adds only thin lines. `recolour.py` then raised red and blue to the
+clip's level but can't raise the green, so these knots looked pinkish, as at 2.07 and 5.71 s.
+
+`knots.py` runs between `tidy.py` and `recolour.py`. Where the drawing misses light even when it and the clip are
+both blurred, and by more than the noise, it lays a short, soft stroke. The strokes can't get thinner than a soft
+line, so they can't draw streaks. A spot that is about as wide as long gets a level stroke, because a steep one showed as a stripe.
+
+Then it dims the lines where the drawing is clearly brighter than the clip, measured the same way.
+
+Results. Measured on every third drawing, except the likeness test, the largest misses and the download:
+
+| | before `knots.py` | now | clip |
+|---|---|---|---|
+| likeness test | 0.9821 | 0.9827 | 1 |
+| largest place that is too dark, levels averaged over about 10 px | 18.5 | 8.6 | 0 |
+| largest place that is too bright | 14.3 | 10.1 | 0 |
+| streaks where the clip is plain, levels | 1.16 | 1.16 | |
+| lit parts are darker than the clip by, levels | 0.20 | 0.26 | 0 |
+| download | 4.48 MB | 4.52 MB | |
+
+Brightness depends a little on the size of the picture: at 960×540 the drawings come out about 0.5 % brighter than
+the clip, at 4K about 1 % darker. The likeness test looks at 960×540, so extra light costs there and dimming pays. With only the
+new strokes it read 0.9820. In the 1280×720 pictures that the fit uses, the new strokes and the dimming both bring structure closer to the clip.
+
 ## What it still gets wrong
 
 * The encoder is x264, not the one that made the clip, so the noise is an estimate.
 * A faint line that compression could explain is dropped, also when it was real. Some net lines
   are shorter than in the clip.
 * Colour differences along a thin line are evened out too when they are as small as the noise.
+* Very small bright dashes, such as those at 1.77 s, become one soft smudge.
 * Two thick strokes that touch are measured as one. If that goes wrong the pile stays.
 * Every drawing is still fitted on its own.
 
@@ -114,8 +142,9 @@ falsebrown.py's clip, here called `/tmp/green`:
 ```
 .venv/bin/python -m tools.trace.noise --jobs 4 --traces /tmp/green --out /tmp/noise.npy                    # about 3 min
 .venv/bin/python -m tools.trace.tidy --all --jobs 4 --traces /tmp/green --noise /tmp/noise.npy --out /tmp/tidy   # about 1 h 15 min
+.venv/bin/python -m tools.trace.knots --all --jobs 4 --traces /tmp/tidy --noise /tmp/noise.npy --out /tmp/knots   # about 25 min
 .venv/bin/python -m tools.trace.evencolour --clip /tmp/clip-green.mkv --noise /tmp/noise.npy --out /tmp/clip-even.mkv
-.venv/bin/python -m tools.trace.recolour --all --jobs 4 --keep-lines --clip /tmp/clip-even.mkv --traces /tmp/tidy --out out/traces   # about 10 min
+.venv/bin/python -m tools.trace.recolour --all --jobs 4 --keep-lines --clip /tmp/clip-even.mkv --traces /tmp/knots --out out/traces   # about 10 min
 ```
 
 Then pack the traces and retake the pictures, as in `docs/colour-and-wisps.md`.
