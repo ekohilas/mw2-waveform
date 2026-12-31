@@ -4,6 +4,7 @@
   "description": "Test tooling only: the player in web/ has no dependencies and no build step.",
   "scripts": {
     "still": "node tools/web/make_still.mjs",
+    "shot": "node tools/web/make_shot.mjs",
     "clip": "node tools/web/make_clip.mjs",
     "mesh": "node tools/web/make_mesh.mjs",
     "icons": "node tools/web/make_icons.mjs",
