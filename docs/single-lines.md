@@ -19,6 +19,7 @@ It runs last, after `recolour.py`, and writes ordinary strands, so the players d
 1. Follow the clip's lines from end to end, through peaks and crossings, but not within 22 rows of the middle.
 2. Where at least two of our lines run along one of them, cut them out and lay one line there. Lines that only cross
    it stay, and so do soft glows and blobs too wide to be a line.
+   So does a thick place that runs almost straight up: that is a narrow spike, with one line going up and one coming down.
 3. Fit only the new lines. They may move at most 0.35 px sideways, or they no longer meet the lines they continue.
 4. Keep a new line if it costs at most 0.001 of the drawing's likeness. Where a gap opens, bring the old line back.
 
@@ -26,17 +27,17 @@ It runs last, after `recolour.py`, and writes ordinary strands, so the players d
 
 | | before | now |
 |---|---|---|
-| stretches drawn as a single line | | 2,443 of 3,014 found |
-| likeness test (1 is the clip) | 0.9827 | 0.9803 |
-| strands per drawing | 365 | 395 |
+| stretches drawn as a single line | | 2,553 of 2,890 found |
+| likeness test (1 is the clip) | 0.9827 | 0.9820 |
+| strands per drawing | 365 | 397 |
 | points the player draws at 1080p | 1 | 0.99 |
-| download | 4.52 MB | 4.63 MB |
+| download | 4.52 MB | 4.62 MB |
 
 There are more strands because an old line is left in two pieces where its middle is cut out.
 
 The likeness drops because several lines on top of each other can copy the clip's flat tops and hard edges, and also its
 compression noise, better than one soft-edged line can. The owner chose single lines knowing that.
-If each new line had to score at least as well as the old ones, about one in a hundred would stay.
+In an earlier version, about one in a hundred of the new lines scored at least as well as the old ones.
 
 ## What it still gets wrong
 

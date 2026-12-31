@@ -55,6 +55,7 @@ PILE = 14, 10       # shortest pile that is replaced, and the longest gap in it
 PAST = 6            # px that the new line goes on past the pile
 OVERLAP = 2         # vertices that a cut line goes on into the new one
 SEEN = 0.02         # brightness below which a line of ours doesn't count
+SPIKE = 0.14, 2.2    # sine of the angle from upright up to which a line may not be this thick, clip px from middle to edge
 PASSING = 8.0       # trace px that one of our lines must run along the clip's line to be cut out there
 SPECK = 1.5         # trace px; a shorter piece isn't drawn
 TURN = 2.5          # clip px that a steep line may run back in x without becoming a strand of its own there
@@ -197,6 +198,14 @@ def runs(on):
     return [r for r in np.split(np.arange(len(on)), np.nonzero(np.diff(on))[0] + 1) if on[r[0]]]
 
 
+def spike(x, y, h):
+    """Where a line is thick although it runs almost straight up: that's the two sides of a narrow spike, not one slow line."""
+    box = np.ones(9) / 9
+    mean = lambda v: np.convolve(np.pad(v, 4, mode="edge"), box, "valid")
+    dx, dy = mean(np.gradient(x)), mean(np.gradient(y))
+    return (np.abs(dx) < SPIKE[0] * np.hypot(dx, dy)) & (mean(h) > SPIKE[1])
+
+
 def lasting(on, w):
     """`on` without the short stretches amid a strand: it only passes the line there."""
     on = on.copy()
@@ -222,6 +231,7 @@ class Piles:
             for r in np.split(np.arange(len(many)), np.nonzero(np.diff(many))[0] + 1)[1:-1]:
                 if not many[r[0]] and len(r) < max(PILE[1], 6 * h[r].mean()):    # a thick one is filled with zig-zags, too
                     many[r] = True
+            many &= ~spike(x, y, h)
             for r in runs(many):
                 if len(r) >= PILE[0] and h[r].mean() < CLOUD:
                     a, b = max(0, r[0] - PAST), min(len(x), r[-1] + 1 + PAST)
@@ -273,7 +283,7 @@ def strides(x):
     return list(zip(cuts, cuts[1:]))
 
 
-def controls(x, y, b, u):
+def controls(x, y, b, u, least=0.01):
     """Like S.controls_from_path, with a full set of control points for short lines too (a spline of n has only n - 3
     stretches), and x kept rising without a shift."""
     s = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])
@@ -287,7 +297,7 @@ def controls(x, y, b, u):
     for k, v in zip("xybu", (x, y, b, u)):
         v = np.interp(d, s, v)
         c[k] = np.linalg.solve(G, A.T @ v + 1e-3 * np.interp(np.linspace(0, 1, n), d / s[-1], v))
-    c["x"], c["b"], c["u"] = rising(c["x"], 0.02), np.maximum(c["b"], 0.01), np.clip(c["u"], 0.02, 1.98)
+    c["x"], c["b"], c["u"] = rising(c["x"], 0.02), np.maximum(c["b"], least), np.clip(c["u"], 0.02, 1.98)
     return {k: v.astype(np.float32) for k, v in c.items()}
 
 
@@ -299,7 +309,7 @@ def cut(w, off):
     for r in runs(~off):
         r = np.arange(max(0, r[0] - OVERLAP), min(len(off), r[-1] + 1 + OVERLAP))
         q = [w[k][r].astype(float) for k in "xybu"]
-        c = controls(*q) if len(r) >= 2 else None
+        c = controls(*q, least=0.0) if len(r) >= 2 else None
         if c is not None and q[2].max() > 0.005:
             l = np.hypot(np.diff(q[0]), np.diff(q[1])).sum()
             A = S.bspline_matrix(len(c["x"]), max(len(c["x"]) + 1, math.ceil(l / S.VSTEP) + 1))
