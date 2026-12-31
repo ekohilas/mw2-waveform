@@ -58,6 +58,7 @@ const stops = [
 ];
 const ARRIVE = 0.45;                             // the camera reaches a stop this far through it, and creeps on from there
 const CREEP = 0.9;
+const LAST_STOP = 1.75;                          // screens that the last stop takes; the text at the end may go on for longer
 
 const parts = [...document.querySelectorAll('header, section, footer')], caps = [...document.querySelectorAll('.cap')];
 
@@ -68,7 +69,7 @@ function place() {
   let i = parts.length - 1;
   const start = (n) => (n === 0 ? 0 : parts[n].offsetTop - 0.45 * h);
   while (i > 0 && start(i) > y) i--;
-  const end = i + 1 < parts.length ? start(i + 1) : Math.max(start(i) + 1, document.documentElement.scrollHeight - h);
+  const end = i + 1 < parts.length ? start(i + 1) : Math.max(start(i) + 1, Math.min(start(i) + LAST_STOP * h, document.documentElement.scrollHeight - h));
   return i + clamp01((y - start(i)) / (end - start(i)));
 }
 
@@ -418,6 +419,7 @@ async function start() {
     updateItem(traces, { state: 'failed' });
   }
   prepareLens();
+  import('./wallpaper.js').then(({ offer }) => offer($('wallpaper'), pack)).catch((e) => console.error(e));
   // Only now, so that the rest doesn't hold up the page's own download.
   try {
     versions = await loadVersions(await whole('dive.bin', earlier));

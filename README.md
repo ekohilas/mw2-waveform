@@ -128,6 +128,7 @@ Calibration baselines:
 | `tools/analysis/`, `tools/audio/` | measurement scripts behind `docs/analysis.md` and `docs/audio.md` |
 | `tools/score.py`, `tools/extract_ref.sh` | scorer and reference extraction |
 | `web/index.html`, `web/stages.js`, `web/loading.js`, `web/footage.js`, `web/headings.js` | the site's front page: scrolling story of how it was made, over the live waveform |
+| `web/wallpaper.js` | the wallpaper offered at the end of the story, drawn in the browser at the size of the visitor's screen; its small preview, `web/wallpaper.jpg`, comes from `npm run still` |
 | `web/webgl2/`, `tools/web/` | WebGL2 trace player; trace packer, headless check and comparison scripts |
 | `tests/look/` | look tests for the player (`npm run test:look`) and their reference pictures |
 | `tests/speed/`, `tests/lib/` | speed tests for the player (`npm run test:speed`) and the harness that opens it |
