@@ -109,6 +109,7 @@ Calibration baselines:
 | `docs/audio.md` | why the waveform is **not** driven by the trailer's audio; the envelope prior it does give |
 | `docs/smooth-lines.md` | the current fit: how the old one overfit, the test that shows it, the simpler model, results, limits |
 | `docs/copied-damage.md` | what the drawings had copied from the clip's compression, and the steps that take it out |
+| `docs/single-lines.md` | why thick places are drawn as one line, and how |
 | `docs/inverse.md` | the older per-frame inverse rendering: model, loss, fitting, results, limits |
 | `docs/web-webgl2.md` | live WebGL2 trace player in the browser: pack format, passes, fidelity vs `src/traces.py`, performance |
 | `docs/look-tests.md` | tests that fail when a change alters how the player's animation looks |
@@ -124,7 +125,7 @@ Calibration baselines:
 | `src/encode.py` | ffmpeg sinks: H.264 or 10-bit SVT-AV1, BT.709 tv-range, optional level compensation; PNG dirs |
 | `src/render.py`, `waveform.py`, `frame.py`, `raster.py`, `events.py`, `params/` | parametric renderer |
 | `src/fit/` | fitting tools for the parametric renderer |
-| `tools/trace/` | fitters (`smooth.py`, then `finish.py`, `detail.py`, `relight.py` and `recolour.py`, current; `falsebrown.py`, `noise.py`, `tidy.py`, `knots.py` and `evencolour.py` take out what the compression left and add light that is missing; `fit.py`, older), check on hidden parts and fine detail (`heldout.py`), torch metrics (validated against the scorer), pipeline check |
+| `tools/trace/` | fitters (`smooth.py`, then `finish.py`, `detail.py`, `relight.py` and `recolour.py`, current; `falsebrown.py`, `noise.py`, `tidy.py`, `knots.py` and `evencolour.py` take out what the compression left and add light that is missing; `single.py` draws thick lines as one line; `fit.py`, older), check on hidden parts and fine detail (`heldout.py`), torch metrics (validated against the scorer), pipeline check |
 | `tools/analysis/`, `tools/audio/` | measurement scripts behind `docs/analysis.md` and `docs/audio.md` |
 | `tools/score.py`, `tools/extract_ref.sh` | scorer and reference extraction |
 | `web/index.html`, `web/stages.js`, `web/loading.js`, `web/footage.js`, `web/headings.js` | the site's front page: scrolling story of how it was made, over the live waveform |

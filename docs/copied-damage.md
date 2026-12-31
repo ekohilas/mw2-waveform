@@ -147,4 +147,4 @@ falsebrown.py's clip, here called `/tmp/green`:
 .venv/bin/python -m tools.trace.recolour --all --jobs 4 --keep-lines --clip /tmp/clip-even.mkv --traces /tmp/knots --out out/traces   # about 10 min
 ```
 
-Then pack the traces and retake the pictures, as in `docs/colour-and-wisps.md`.
+Then draw the thick lines as single ones, as in `docs/single-lines.md`, pack the traces and retake the pictures, as in `docs/colour-and-wisps.md`.
