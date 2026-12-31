@@ -16,6 +16,10 @@ Single-context: one `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/age
 
 They go in the pull request's description, in full, pictures included. See `docs/agents/pull-request-reports.md`.
 
+## 4K screenshot in every pull request
+
+Every pull request's description shows the drawing at 6.29 s in 4K, made with `npm run shot -- <folder>`. See "The 4K screenshot" in `docs/agents/pull-request-reports.md`.
+
 ## Phone speed
 
 Before calling a change to the story page or the renderer (`web/`) done, if it can affect speed on a phone, measure its preview on a real iPhone. See `docs/phone-tests.md`.
